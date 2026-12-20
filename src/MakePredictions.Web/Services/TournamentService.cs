@@ -124,6 +124,7 @@ public sealed class TournamentService(AppDbContext db, ILogger<TournamentService
         if (tournament is not null)
         {
             tournament.BracketGeneratedAt = null;
+            tournament.PredictionsOpen = false;
             tournament.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
         }
@@ -216,9 +217,29 @@ public sealed class TournamentService(AppDbContext db, ILogger<TournamentService
             return (false, "error.bracketNotGenerated");
 
         tournament.Status = status;
+        if (status == TournamentStatus.Finished) tournament.PredictionsOpen = false;
         tournament.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         logger.LogInformation("Tournament {TournamentId} status changed to {Status}", tournamentId, status);
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> SetPredictionsOpenAsync(int tournamentId, bool open)
+    {
+        var tournament = await db.Tournaments.FirstOrDefaultAsync(t => t.Id == tournamentId);
+        if (tournament is null) return (false, "error.tournamentNotFound");
+        if (open)
+        {
+            if (tournament.Status == TournamentStatus.Finished)
+                return (false, "tournament.predictionsClosed");
+            if (!await db.Matches.AnyAsync(m => m.TournamentId == tournamentId))
+                return (false, "admin.tournaments.generateFirst");
+        }
+
+        tournament.PredictionsOpen = open;
+        tournament.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        logger.LogInformation("Predictions for tournament {TournamentId} set to {Open}", tournamentId, open);
         return (true, null);
     }
 

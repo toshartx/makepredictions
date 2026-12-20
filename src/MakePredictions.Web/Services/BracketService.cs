@@ -114,6 +114,7 @@ public sealed class BracketService(
             });
         }
 
+        tournament.PredictionsOpen = false;
         tournament.BracketGeneratedAt = DateTime.UtcNow;
         tournament.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();

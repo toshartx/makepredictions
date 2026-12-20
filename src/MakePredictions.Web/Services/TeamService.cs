@@ -53,28 +53,38 @@ public sealed class TeamService(AppDbContext db)
         if (string.IsNullOrWhiteSpace(name)) return (false, "validation.required", null);
         if (!TagRegex.IsMatch(tag)) return (false, "validation.tag", null);
 
-        var duplicate = await db.Teams.AnyAsync(t => t.Tag == tag && t.Id != (id ?? 0));
+        var duplicate = id is int currentId
+            ? await db.Teams.AnyAsync(t => t.Tag == tag && t.Id != currentId)
+            : await db.Teams.AnyAsync(t => t.Tag == tag);
         if (duplicate) return (false, "validation.uniqueTag", null);
 
-        Team team;
+        Team? existing = null;
         if (id is int teamId)
         {
-            var existing = await db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
+            existing = await db.Teams.FirstOrDefaultAsync(t => t.Id == teamId);
             if (existing is null) return (false, "error.teamNotFound", null);
+        }
+
+        var effectiveLogo = !string.IsNullOrWhiteSpace(logoUrl) ? logoUrl : existing?.LogoUrl;
+        if (string.IsNullOrWhiteSpace(effectiveLogo)) return (false, "admin.teams.logoRequired", null);
+
+        Team team;
+        if (existing is not null)
+        {
             team = existing;
         }
         else
         {
             team = new Team { CreatedAt = DateTime.UtcNow };
-            db.Teams.Add(team);
         }
 
         team.Name = name;
         team.Tag = tag;
-        if (!string.IsNullOrWhiteSpace(logoUrl)) team.LogoUrl = logoUrl;
-        if (string.IsNullOrWhiteSpace(team.LogoUrl)) return (false, "admin.teams.logoRequired", null);
+        team.LogoUrl = effectiveLogo;
         team.Roster = roster.Trim();
         team.Description = description.Trim();
+
+        if (existing is null) db.Teams.Add(team);
 
         await db.SaveChangesAsync();
         return (true, null, team);

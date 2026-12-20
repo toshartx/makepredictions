@@ -36,26 +36,26 @@ public sealed class RewardService(AppDbContext db, ILogger<RewardService> logger
         if (requiredPoints <= 0) return (false, "validation.rewardThreshold", null);
 
         var all = await db.Rewards.OrderBy(r => r.OrderIndex).ToListAsync();
-        Reward reward;
+        Reward? existing = null;
+        int orderIndex;
         if (id is int rewardId)
         {
-            var existing = all.FirstOrDefault(r => r.Id == rewardId);
+            existing = all.FirstOrDefault(r => r.Id == rewardId);
             if (existing is null) return (false, "error.rewardNotFound", null);
-            reward = existing;
+            orderIndex = existing.OrderIndex;
         }
         else
         {
-            reward = new Reward
-            {
-                OrderIndex = all.Count == 0 ? 1 : all.Max(r => r.OrderIndex) + 1,
-                CreatedAt = DateTime.UtcNow
-            };
-            db.Rewards.Add(reward);
+            orderIndex = all.Count == 0 ? 1 : all.Max(r => r.OrderIndex) + 1;
         }
 
-        var prev = all.Where(r => r.Id != reward.Id && r.OrderIndex < reward.OrderIndex)
+        var effectiveImage = !string.IsNullOrWhiteSpace(imageUrl) ? imageUrl : existing?.ImageUrl;
+        if (string.IsNullOrWhiteSpace(effectiveImage)) return (false, "validation.required", null);
+
+        var others = all.Where(r => existing is null || r.Id != existing.Id).ToList();
+        var prev = others.Where(r => r.OrderIndex < orderIndex)
             .OrderByDescending(r => r.OrderIndex).FirstOrDefault();
-        var next = all.Where(r => r.Id != reward.Id && r.OrderIndex > reward.OrderIndex)
+        var next = others.Where(r => r.OrderIndex > orderIndex)
             .OrderBy(r => r.OrderIndex).FirstOrDefault();
 
         if (prev is not null && requiredPoints <= prev.RequiredPoints)
@@ -63,9 +63,19 @@ public sealed class RewardService(AppDbContext db, ILogger<RewardService> logger
         if (next is not null && requiredPoints >= next.RequiredPoints)
             return (false, "admin.rewards.validation", null);
 
+        var reward = existing;
+        if (reward is null)
+        {
+            reward = new Reward
+            {
+                OrderIndex = orderIndex,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Rewards.Add(reward);
+        }
+
         reward.Title = title;
-        if (!string.IsNullOrWhiteSpace(imageUrl)) reward.ImageUrl = imageUrl;
-        if (string.IsNullOrWhiteSpace(reward.ImageUrl)) return (false, "validation.required", null);
+        reward.ImageUrl = effectiveImage;
         reward.Quantity = quantity;
         reward.RequiredPoints = requiredPoints;
 

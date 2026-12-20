@@ -85,6 +85,8 @@ public class Tournament
 
     public TournamentStatus Status { get; set; } = TournamentStatus.Planned;
 
+    public bool PredictionsOpen { get; set; }
+
     public int PointsForCorrectPrediction { get; set; } = 20;
 
     // Two-stage fields are modelled now, UI is intentionally postponed.

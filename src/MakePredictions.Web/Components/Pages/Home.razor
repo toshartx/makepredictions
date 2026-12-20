@@ -23,9 +23,13 @@ else
                 <h1>@L["home.hero.title"]</h1>
                 <p class="hero-lead">@L["home.hero.subtitle"]</p>
                 <div class="hero-actions">
-                    @if (_featured is not null)
+                    @if (_featured is not null && _featured.PredictionsOpen)
                     {
                         <a class="btn btn-primary btn-lg" href="/tournaments/@_featured.Id/predict">@L["home.hero.predict"]</a>
+                        <a class="btn btn-outline btn-lg" href="/tournaments/@_featured.Id">@L["home.hero.viewTournament"]</a>
+                    }
+                    else if (_featured is not null)
+                    {
                         <a class="btn btn-outline btn-lg" href="/tournaments/@_featured.Id">@L["home.hero.viewTournament"]</a>
                     }
                     @if (_activeStream is not null)
@@ -51,13 +55,36 @@ else
                         <span class="eyebrow">@L["home.hero.progress"]</span>
                         <span class="hero-points"><span class="coin">◆</span> @_user.PointsBalance</span>
                     </div>
+                    @if (_rewards.Count > 0)
+                    {
+                        <div class="hero-glory" aria-label="@L["rewards.glory"]">
+                            <div class="hero-glory-rail">
+                                <span style="width:@ProgressPercent%"></span>
+                            </div>
+                            @for (var i = 0; i < _rewards.Count; i++)
+                            {
+                                var item = _rewards[i];
+                                var stateClass = item.State.ToString().ToLowerInvariant();
+                                <a class="hero-glory-node hero-glory-@stateClass"
+                                   style="left:@Pct(PositionPercent(i))"
+                                   href="/profile"
+                                   title="@item.Reward.Title — @item.Reward.RequiredPoints @L["common.pts"] (@StateLabel(item.State))">
+                                    @if (!string.IsNullOrWhiteSpace(item.Reward.ImageUrl))
+                                    {
+                                        <img src="@item.Reward.ImageUrl" alt="@item.Reward.Title" loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <span>★</span>
+                                    }
+                                </a>
+                            }
+                        </div>
+                    }
                     @if (_nextReward is not null)
                     {
                         <h3>@_nextReward.Reward.Title</h3>
-                        <div class="progress-bar">
-                            <span style="width:@ProgressPercent%"></span>
-                        </div>
-                        <p class="muted">@L["home.hero.nextReward"]: @_nextReward.Reward.RequiredPoints @L["common.pts"] · @L["rewards.quantity"]: @_nextReward.Reward.Quantity</p>
+                        <p class="muted">@L["home.hero.nextReward"]: @_nextReward.Reward.RequiredPoints @L["common.pts"] · @L["rewards.quantity"]: @_nextReward.Reward.Quantity @L["common.pcs"]</p>
                     }
                     else if (_rewards.Count > 0)
                     {
@@ -105,13 +132,17 @@ else
                 @for (var i = 0; i < _days.Count; i++)
                 {
                     var day = _days[i];
-                    <a class="day-card" href="/tournaments/@_featured.Id/predict">
+                    @if (_featured is not null)
+                    {
+                        var dayHref = _featured.PredictionsOpen ? $"/tournaments/{_featured.Id}/predict" : $"/tournaments/{_featured.Id}";
+                        <a class="day-card" href="@dayHref">
                         <span class="day-card-num">@L["common.day"] @day.Number</span>
                         <span class="day-card-date">@day.Date.ToString("dd MMMM, dddd")</span>
                         <span class="day-card-matches">@day.MatchCount @L["home.days.matches"]</span>
-                        <span class="day-card-link">@L["home.hero.predict"] →</span>
+                        <span class="day-card-link">@(_featured.PredictionsOpen ? L["home.hero.predict"] : L["tournament.predictionsClosed"]) →</span>
                         <span class="day-card-watermark">@(day.Number < 10 ? "0" : "")@day.Number</span>
                     </a>
+                    }
                 }
             </div>
         }
@@ -175,15 +206,48 @@ else
     private AppUser? _user;
     private List<DayInfo> _days = [];
 
-    private int ProgressPercent
+    private int ProgressPercent => _rewards.Count == 0 || _user is null
+        ? 0
+        : ComputeProgress(_user.PointsBalance, _rewards.Select(c => c.Reward.RequiredPoints).ToList());
+
+    private double PositionPercent(int index) =>
+        _rewards.Count <= 1 ? 100 : index * 100.0 / (_rewards.Count - 1);
+
+    private static int ComputeProgress(int points, List<int> thresholds)
     {
-        get
+        if (thresholds.Count == 0) return 0;
+        var n = thresholds.Count;
+        double Pos(int i) => n <= 1 ? 100 : i * 100.0 / (n - 1);
+        if (n == 1)
         {
-            if (_nextReward is null || _user is null) return 100;
-            var required = Math.Max(1, _nextReward.Reward.RequiredPoints);
-            return Math.Clamp((int)Math.Round(_user.PointsBalance * 100.0 / required), 0, 100);
+            return thresholds[0] <= 0 ? 100 : Math.Clamp((int)Math.Round(points * 100.0 / thresholds[0]), 0, 100);
         }
+        if (points >= thresholds[^1]) return 100;
+        if (points <= thresholds[0]) return 0;
+        for (var i = 1; i < n; i++)
+        {
+            if (points < thresholds[i])
+            {
+                var span = Math.Max(1, thresholds[i] - thresholds[i - 1]);
+                var frac = (points - thresholds[i - 1]) / (double)span;
+                return (int)Math.Round(Math.Clamp(Pos(i - 1) + frac * (Pos(i) - Pos(i - 1)), 0, 100));
+            }
+        }
+        return 100;
     }
+
+    private static string Pct(double value) =>
+        $"{value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private string StateLabel(RewardUiState state) => state switch
+    {
+        RewardUiState.Locked => L["rewards.locked"],
+        RewardUiState.Available => L["rewards.available"],
+        RewardUiState.Requested => L["rewards.requested"],
+        RewardUiState.Issued => L["rewards.issued"],
+        RewardUiState.Rejected => L["rewards.rejected"],
+        _ => state.ToString()
+    };
 
     protected override async Task OnInitializedAsync()
     {

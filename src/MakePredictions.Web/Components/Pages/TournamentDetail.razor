@@ -42,7 +42,14 @@ else
                     <p>@_tournament.Description</p>
                 </div>
                 <div class="tournament-hero-actions">
-                    <a class="btn btn-primary btn-lg" href="/tournaments/@_tournament.Id/predict">@L["home.hero.predict"]</a>
+                    @if (_tournament.PredictionsOpen)
+                    {
+                        <a class="btn btn-primary btn-lg" href="/tournaments/@_tournament.Id/predict">@L["home.hero.predict"]</a>
+                    }
+                    else
+                    {
+                        <span class="btn btn-soft btn-lg is-disabled" aria-disabled="true">🔒 @L["tournament.predictionsClosed"]</span>
+                    }
                     @if (_stream is not null)
                     {
                         <a class="btn btn-live btn-lg" href="/streams/@_stream.Id"><span class="live-dot"></span>@L["tournament.stream"]</a>

@@ -42,7 +42,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     // intentionally shared with SQLite for local development, so the provider-specific
     // model-diff warning is expected.
     options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
-});
+}, ServiceLifetime.Transient);
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -65,7 +65,16 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddSingleton<PasswordHasher<AppUser>>();
-builder.Services.AddSingleton<IExternalAuthProvider, DevExternalAuthProvider>();
+var externalAuthBaseUrl = builder.Configuration["ExternalAuth:BaseUrl"];
+if (!string.IsNullOrWhiteSpace(externalAuthBaseUrl))
+{
+    builder.Services.AddHttpClient<IExternalAuthProvider, HttpExternalAuthProvider>(client =>
+        client.BaseAddress = new Uri(externalAuthBaseUrl));
+}
+else
+{
+    builder.Services.AddSingleton<IExternalAuthProvider, DevExternalAuthProvider>();
+}
 builder.Services.AddSingleton<BracketProjectionService>();
 
 var configuredUploads = builder.Configuration["Storage:UploadsPath"];

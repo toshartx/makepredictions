@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using MakePredictions.Web.Data;
@@ -30,6 +31,47 @@ public sealed class DevExternalAuthProvider : IExternalAuthProvider
 
     public Task<ExternalUser?> AuthenticateAsync(string token, CancellationToken cancellationToken = default)
         => Task.FromResult<ExternalUser?>(null);
+}
+
+/// <summary>
+/// HTTP implementation of <see cref="IExternalAuthProvider"/>: sends the token to the
+/// configured auth service and maps a successful JSON response to <see cref="ExternalUser"/>.
+/// </summary>
+public sealed class HttpExternalAuthProvider(HttpClient http) : IExternalAuthProvider
+{
+    public string Name => "http";
+
+    public async Task<ExternalUser?> AuthenticateAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+
+        using var response = await http.PostAsJsonAsync("auth/verify", new { token }, cancellationToken);
+        if (!response.IsSuccessStatusCode) return null;
+
+        var payload = await response.Content.ReadFromJsonAsync<ExternalUserResponse>(cancellationToken);
+        if (payload is null ||
+            string.IsNullOrWhiteSpace(payload.ExternalId) ||
+            string.IsNullOrWhiteSpace(payload.Nickname))
+        {
+            return null;
+        }
+
+        return new ExternalUser
+        {
+            Provider = string.IsNullOrWhiteSpace(payload.Provider) ? Name : payload.Provider,
+            ExternalId = payload.ExternalId,
+            Nickname = payload.Nickname,
+            Email = payload.Email
+        };
+    }
+
+    private sealed class ExternalUserResponse
+    {
+        public string? Provider { get; set; }
+        public string? ExternalId { get; set; }
+        public string? Nickname { get; set; }
+        public string? Email { get; set; }
+    }
 }
 
 public sealed class UserState(AppDbContext db, AuthenticationStateProvider authState, IHttpContextAccessor http)

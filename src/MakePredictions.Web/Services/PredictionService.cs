@@ -72,7 +72,7 @@ public sealed class PredictionService(
 
         var tournament = await db.Tournaments.FirstOrDefaultAsync(t => t.Id == tournamentId);
         if (tournament is null) return (false, "error.tournamentNotFound", 0);
-        if (tournament.Status == TournamentStatus.Finished)
+        if (tournament.Status == TournamentStatus.Finished || !tournament.PredictionsOpen)
             return (false, "tournament.predictionsClosed", 0);
 
         var matches = await db.Matches

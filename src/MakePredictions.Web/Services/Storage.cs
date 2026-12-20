@@ -30,7 +30,13 @@ public sealed class LocalFileStorage(StorageOptions options, ILogger<LocalFileSt
         if (file.Size <= 0 || file.Size > MaxBytes)
             throw new InvalidOperationException("validation.fileSize");
 
-        folder = folder.Trim('/').Replace("..", string.Empty, StringComparison.Ordinal);
+        var segments = folder
+            .Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(segment => segment is not "." and not "..")
+            .ToArray();
+        folder = string.Join('/', segments);
+        if (folder.Length == 0) throw new InvalidOperationException("validation.required");
         var directory = Path.Combine(options.UploadsPath, folder);
         Directory.CreateDirectory(directory);
 

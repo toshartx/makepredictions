@@ -56,7 +56,16 @@ else
             <div class="alert alert-error">@_errorMessage</div>
         }
 
-        @if (_matches.Count == 0)
+        @if (_tournament is not null && !_tournament.PredictionsOpen)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">🔒</div>
+                <h2>@L["tournament.predictionsClosed"]</h2>
+                <p>@L["predictions.closedHint"]</p>
+                <a class="btn btn-primary" href="/tournaments/@_tournament.Id">← @_tournament.Title</a>
+            </div>
+        }
+        else if (_matches.Count == 0)
         {
             <div class="empty-state">
                 <div class="empty-icon">⛨</div>
@@ -94,7 +103,7 @@ else
                                     var locked = prediction is not null && prediction.Status is PredictionStatus.Active or PredictionStatus.Scored;
                                     var closed = IsClosed(match);
                                     var selected = SelectedWinner(match.Id);
-                                    var correctPoints = BracketService.EffectivePoints(_tournament, match, _roundPoints);
+                                    var correctPoints = BracketService.EffectivePoints(_tournament!, match, _roundPoints);
                                     var teamA = TeamOf(projected.TeamAId);
                                     var teamB = TeamOf(projected.TeamBId);
 
@@ -284,6 +293,7 @@ else
     private void Pick(int matchId, int teamId)
     {
         if (_user is null) return;
+        if (_tournament is null || !_tournament.PredictionsOpen) return;
         if (_predictions.TryGetValue(matchId, out var existing) &&
             existing.Status is PredictionStatus.Active or PredictionStatus.Scored)
             return;
@@ -330,6 +340,11 @@ else
     private async Task ConfirmAsync()
     {
         if (_user is null || _saving) return;
+        if (_tournament is null || !_tournament.PredictionsOpen)
+        {
+            _errorMessage = L["tournament.predictionsClosed"];
+            return;
+        }
         if (_draft.Count == 0)
         {
             _errorMessage = L["predictions.noneSelected"];

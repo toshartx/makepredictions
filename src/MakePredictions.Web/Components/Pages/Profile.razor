@@ -64,7 +64,7 @@ else if (_user is not null)
             <div class="panel rewards-panel">
                 <div class="section-head compact">
                     <div>
-                        <span class="eyebrow">@L["rewards.chain"]</span>
+                        <span class="eyebrow">@L["rewards.glory"]</span>
                         <h2>@L["rewards.title"]</h2>
                         <p>@L["rewards.subtitle"]</p>
                     </div>
@@ -77,61 +77,113 @@ else if (_user is not null)
                 }
                 else
                 {
-                    <div class="progress-block">
+                    var selected = SelectedItem;
+                    <div class="glory-head">
                         <div class="progress-labels">
-                            <span>@L["rewards.progress"]</span>
+                            <span>◆ @L["rewards.progress"]</span>
                             <span>@_user.PointsBalance / @_maxRequired @L["common.pts"]</span>
                         </div>
-                        <div class="progress-bar progress-bar-lg">
-                            <span style="width:@ProgressPercent%"></span>
+                        <div class="glory-legend">
+                            <span><i class="legend-dot locked">🔒</i>@L["rewards.locked"]</span>
+                            <span><i class="legend-dot available">★</i>@L["rewards.available"]</span>
+                            <span><i class="legend-dot requested">…</i>@L["rewards.requested"]</span>
+                            <span><i class="legend-dot issued">✓</i>@L["rewards.issued"]</span>
                         </div>
                     </div>
 
-                    <div class="reward-chain">
-                        @foreach (var item in _chain)
-                        {
-                            var stateClass = item.State.ToString().ToLowerInvariant();
-                            <article class="reward-card reward-@stateClass">
-                                <div class="reward-image">
-                                    @if (!string.IsNullOrWhiteSpace(item.Reward.ImageUrl))
-                                    {
-                                        <img src="@item.Reward.ImageUrl" alt="@item.Reward.Title" loading="lazy" />
-                                    }
-                                    else
-                                    {
-                                        <span class="reward-placeholder">★</span>
-                                    }
-                                    <span class="reward-state-icon">
-                                        @StateIcon(item.State)
-                                    </span>
+                    <div class="glory-scroll">
+                        <div class="glory-path">
+                            <div class="glory-rail-wrap">
+                                <div class="glory-rail">
+                                    <span class="glory-rail-fill" style="width:@ProgressPercent%"></span>
                                 </div>
-                                <div class="reward-body">
-                                    <h3>@item.Reward.Title</h3>
-                                    <div class="reward-meta">
-                                        <span>@L["rewards.required"]: <strong>@item.Reward.RequiredPoints</strong></span>
-                                        <span>@L["rewards.quantity"]: <strong>×@item.Reward.Quantity</strong></span>
-                                    </div>
-                                    <div class="reward-footer">
-                                        <span class="state-tag state-@StateTagClass(item.State)">@StateLabel(item.State)</span>
-                                        @if (item.State == RewardUiState.Available)
-                                        {
-                                            <button class="btn btn-primary btn-sm" disabled="@_busyRewardId.HasValue" @onclick="() => RequestRewardAsync(item.Reward.Id)">
-                                                @(_busyRewardId == item.Reward.Id ? L["common.loading"] : L["rewards.request"])
-                                            </button>
-                                        }
-                                        else if (item.State == RewardUiState.Requested)
-                                        {
-                                            <span class="muted">@L["rewards.oneTime"]</span>
-                                        }
-                                        else if (item.State == RewardUiState.Issued)
-                                        {
-                                            <span class="muted">@(item.Request?.IssuedAt?.ToString("dd.MM.yyyy"))</span>
-                                        }
-                                    </div>
-                                </div>
-                            </article>
-                        }
+                                @for (var i = 0; i < _chain.Count; i++)
+                                {
+                                    var item = _chain[i];
+                                    var stateClass = item.State.ToString().ToLowerInvariant();
+                                    var isSelected = item.Reward.Id == _selectedRewardId;
+                                    <button type="button"
+                                            class="glory-node glory-@stateClass @(isSelected ? "is-selected" : "")"
+                                            style="left:@Pct(PositionPercent(i))"
+                                            aria-pressed="@isSelected"
+                                            title="@item.Reward.Title — @item.Reward.RequiredPoints @L["common.pts"]"
+                                            @onclick="() => SelectReward(item.Reward.Id)">
+                                        <span class="glory-medallion">
+                                            @if (!string.IsNullOrWhiteSpace(item.Reward.ImageUrl))
+                                            {
+                                                <img src="@item.Reward.ImageUrl" alt="@item.Reward.Title" loading="lazy" />
+                                            }
+                                            else
+                                            {
+                                                <span class="reward-placeholder">★</span>
+                                            }
+                                            <span class="glory-node-state">@StateIcon(item.State)</span>
+                                        </span>
+                                        <span class="glory-node-label">
+                                            <strong>@item.Reward.Title</strong>
+                                            <small>@item.Reward.RequiredPoints @L["common.pts"]</small>
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
                     </div>
+
+                    @if (selected is not null)
+                    {
+                        var sState = selected.State;
+                        var sClass = sState.ToString().ToLowerInvariant();
+                        <article class="glory-detail glory-@sClass">
+                            <div class="glory-detail-image">
+                                @if (!string.IsNullOrWhiteSpace(selected.Reward.ImageUrl))
+                                {
+                                    <img src="@selected.Reward.ImageUrl" alt="@selected.Reward.Title" />
+                                }
+                                else
+                                {
+                                    <span class="reward-placeholder">★</span>
+                                }
+                                <span class="glory-detail-icon">@StateIcon(sState)</span>
+                            </div>
+                            <div class="glory-detail-body">
+                                <span class="eyebrow">@L["rewards.selected"]</span>
+                                <h3>@selected.Reward.Title</h3>
+                                <div class="glory-detail-meta">
+                                    <span>@L["rewards.required"]: <strong><span class="coin">◆</span> @selected.Reward.RequiredPoints</strong></span>
+                                    <span>@L["rewards.quantity"]: <strong>×@selected.Reward.Quantity @L["common.pcs"]</strong></span>
+                                </div>
+                                @if (sState == RewardUiState.Locked)
+                                {
+                                    <p class="glory-hint muted">@L.Format("rewards.needMore", Math.Max(0, selected.Reward.RequiredPoints - _user.PointsBalance))</p>
+                                }
+                                else if (sState == RewardUiState.Requested)
+                                {
+                                    <p class="glory-hint muted">@L["rewards.waitAdmin"]</p>
+                                }
+                                else if (sState == RewardUiState.Issued)
+                                {
+                                    <p class="glory-hint muted">@L["rewards.issuedAt"]: @(selected.Request?.IssuedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</p>
+                                }
+                                else if (sState == RewardUiState.Rejected)
+                                {
+                                    <p class="glory-hint muted">@L["rewards.rejectedHint"]</p>
+                                }
+                                <div class="reward-footer">
+                                    <span class="state-tag state-@StateTagClass(sState)">@StateLabel(sState)</span>
+                                    @if (sState == RewardUiState.Available)
+                                    {
+                                        <button class="btn btn-primary btn-sm" disabled="@_busyRewardId.HasValue" @onclick="() => RequestRewardAsync(selected.Reward.Id)">
+                                            @(_busyRewardId == selected.Reward.Id ? L["common.loading"] : L["rewards.request"])
+                                        </button>
+                                    }
+                                    else if (sState == RewardUiState.Requested)
+                                    {
+                                        <span class="muted">@L["rewards.oneTime"]</span>
+                                    }
+                                </div>
+                            </div>
+                        </article>
+                    }
 
                     <div class="hint-box">@L["rewards.subtitle"]</div>
                 }
@@ -164,11 +216,12 @@ else if (_user is not null)
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var req in _myRequests)
+                            @foreach (var item in _myRequests)
                             {
+                                var req = item.Request!;
                                 <tr>
-                                    <td><strong>@req.Reward.Title</strong></td>
-                                    <td class="num">×@req.Reward.Quantity</td>
+                                    <td><strong>@item.Reward.Title</strong></td>
+                                    <td class="num">×@item.Reward.Quantity</td>
                                     <td class="nowrap">@req.RequestedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
                                     <td><span class="state-tag state-@req.Status.ToString().ToLowerInvariant()">@L[$"common.{req.Status.ToString().ToLowerInvariant()}"]</span></td>
                                     <td class="nowrap">@(req.IssuedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
@@ -187,13 +240,53 @@ else if (_user is not null)
     private AppUser? _user;
     private string _nickname = string.Empty;
     private List<RewardChainItem> _chain = [];
-    private List<RewardRequest> _myRequests = [];
+    private List<RewardChainItem> _myRequests = [];
     private int _maxRequired = 1;
     private string? _message;
     private string? _error;
     private int? _busyRewardId;
+    private int? _selectedRewardId;
 
-    private int ProgressPercent => _maxRequired <= 0 ? 0 : Math.Clamp((int)Math.Round((_user?.PointsBalance ?? 0) * 100.0 / _maxRequired), 0, 100);
+    private RewardChainItem? SelectedItem =>
+        _chain.FirstOrDefault(c => c.Reward.Id == _selectedRewardId) ?? _chain.FirstOrDefault();
+
+    private int ProgressPercent => _chain.Count == 0 || _maxRequired <= 0
+        ? 0
+        : ComputeProgress(_user?.PointsBalance ?? 0, _chain.Select(c => c.Reward.RequiredPoints).ToList());
+
+    private double PositionPercent(int index) =>
+        _chain.Count <= 1 ? 100 : index * 100.0 / (_chain.Count - 1);
+
+    private static int ComputeProgress(int points, List<int> thresholds)
+    {
+        if (thresholds.Count == 0) return 0;
+        var n = thresholds.Count;
+        double Pos(int i) => n <= 1 ? 100 : i * 100.0 / (n - 1);
+        if (n == 1)
+        {
+            return thresholds[0] <= 0 ? 100 : Math.Clamp((int)Math.Round(points * 100.0 / thresholds[0]), 0, 100);
+        }
+        if (points >= thresholds[^1]) return 100;
+        if (points <= thresholds[0]) return 0;
+        for (var i = 1; i < n; i++)
+        {
+            if (points < thresholds[i])
+            {
+                var span = Math.Max(1, thresholds[i] - thresholds[i - 1]);
+                var frac = (points - thresholds[i - 1]) / (double)span;
+                return (int)Math.Round(Math.Clamp(Pos(i - 1) + frac * (Pos(i) - Pos(i - 1)), 0, 100));
+            }
+        }
+        return 100;
+    }
+
+    private static string Pct(double value) =>
+        $"{value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private void SelectReward(int rewardId)
+    {
+        _selectedRewardId = rewardId;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -207,8 +300,16 @@ else if (_user is not null)
         if (_user is null) return;
         _nickname = _user.Nickname;
         _chain = await Rewards.GetChainForUserAsync(_user.Id);
-        _myRequests = _chain.Where(c => c.Request is not null).Select(c => c.Request!).OrderByDescending(r => r.RequestedAt).ToList();
+        _myRequests = _chain.Where(c => c.Request is not null).OrderByDescending(c => c.Request!.RequestedAt).ToList();
         _maxRequired = _chain.Count == 0 ? 1 : Math.Max(1, _chain.Max(c => c.Reward.RequiredPoints));
+        if (_selectedRewardId is null || _chain.All(c => c.Reward.Id != _selectedRewardId))
+        {
+            var preferred = _chain.FirstOrDefault(c => c.State == RewardUiState.Requested)
+                            ?? _chain.FirstOrDefault(c => c.State == RewardUiState.Available)
+                            ?? _chain.FirstOrDefault(c => c.State == RewardUiState.Locked)
+                            ?? _chain.LastOrDefault();
+            _selectedRewardId = preferred?.Reward.Id;
+        }
     }
 
     private async Task SaveNicknameAsync()
