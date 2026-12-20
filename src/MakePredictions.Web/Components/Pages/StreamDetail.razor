@@ -145,7 +145,7 @@ else
         _user = await Users.GetAsync();
         _stream = await Streams.GetAsync(Id);
 
-        if (_stream is not null && _stream.IsActive && _user is not null)
+        if (_stream is not null && _stream.IsActive && _user is not null && RendererInfo.IsInteractive)
         {
             var (awarded, already) = await Streams.AwardViewAsync(_user.Id, _stream.Id);
             _awarded = awarded;
