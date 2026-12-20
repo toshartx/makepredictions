@@ -1,0 +1,13 @@
+@page "/access-denied"
+@inject LanguageService L
+
+<PageTitle>@L["error.accessDenied"] — Make Predictions</PageTitle>
+
+<section class="container page-section">
+    <div class="empty-state">
+        <div class="empty-icon">⛔</div>
+        <h1>@L["error.accessDenied"]</h1>
+        <p>@L["error.accessDenied.text"]</p>
+        <a class="btn btn-primary" href="/">@L["common.returnHome"]</a>
+    </div>
+</section>

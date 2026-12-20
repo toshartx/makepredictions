@@ -1,0 +1,18 @@
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthState
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo("/access-denied");
+            return;
+        }
+
+        var relative = new Uri(Nav.Uri).PathAndQuery;
+        var returnUrl = Uri.EscapeDataString(relative);
+        Nav.NavigateTo($"/login?returnUrl={returnUrl}", forceLoad: false);
+    }
+}

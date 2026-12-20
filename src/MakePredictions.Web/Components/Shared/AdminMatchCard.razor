@@ -1,0 +1,142 @@
+@inject LanguageService L
+@inject BracketService Bracket
+
+<article class="match-card admin-match-card @(Match.Status == MatchStatus.Completed ? "is-completed" : "") @(Match.Status == MatchStatus.Cancelled ? "is-cancelled" : "")">
+    <header class="match-card-head">
+        <span>@L["bracket.match"].Replace("{0}", Match.MatchNumber.ToString())</span>
+        <span class="match-card-meta">
+            @if (Match.ScheduledAt is not null)
+            {
+                <span>@Match.ScheduledAt.Value.ToLocalTime().ToString("dd.MM HH:mm")</span>
+            }
+            @if (Match.PointsForCorrectPrediction is int mp)
+            {
+                <span class="pts-tag">+@mp</span>
+            }
+        </span>
+    </header>
+
+    <div class="match-team-row @(Match.WinnerTeamId is not null && Match.WinnerTeamId == Match.TeamAId ? "is-winner" : "") @(Match.TeamAId is null ? "is-empty" : "")">
+        @TeamCell(Match.TeamAId, Match.ScoreA, Match.WinnerTeamId == Match.TeamAId && Match.WinnerTeamId is not null)
+    </div>
+    <div class="match-team-row @(Match.WinnerTeamId is not null && Match.WinnerTeamId == Match.TeamBId ? "is-winner" : "") @(Match.TeamBId is null ? "is-empty" : "")">
+        @TeamCell(Match.TeamBId, Match.ScoreB, Match.WinnerTeamId == Match.TeamBId && Match.WinnerTeamId is not null)
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="inline-error">@_error</div>
+    }
+
+    <footer class="match-card-foot admin-match-foot">
+        @if (Editable && Match.Status is not (MatchStatus.Completed or MatchStatus.Cancelled) && Match.TeamAId is not null && Match.TeamBId is not null)
+        {
+            <div class="score-editor">
+                <input type="number" min="0" max="99" @bind="_scoreA" aria-label="@L["common.score"] A" />
+                <span>:</span>
+                <input type="number" min="0" max="99" @bind="_scoreB" aria-label="@L["common.score"] B" />
+                <button class="btn btn-primary btn-sm" disabled="@_saving" @onclick="SaveAsync">
+                    @(_saving ? "…" : L["admin.tournaments.saveResult"])
+                </button>
+            </div>
+        }
+        else if (Match.Status == MatchStatus.Completed && Match.WinnerTeamId is not null)
+        {
+            <span class="result-badge">
+                @if (Match.ScoreA is null && Match.ScoreB is null)
+                {
+                    @L["bracket.bye"]
+                }
+                else
+                {
+                    <span>@L["common.winner"]: @TeamName(Match.WinnerTeamId.Value) (@Match.ScoreA:@Match.ScoreB)</span>
+                }
+            </span>
+        }
+        else if (Match.Status == MatchStatus.Cancelled)
+        {
+            <span class="result-badge muted">@L["common.cancelled"]</span>
+        }
+        else
+        {
+            <span class="result-badge muted">@L["bracket.tbd"]</span>
+        }
+    </footer>
+</article>
+
+@code {
+    [Parameter] public Match Match { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<int, Team> Teams { get; set; } = new Dictionary<int, Team>();
+    [Parameter] public IReadOnlyDictionary<int, int> Seeds { get; set; } = new Dictionary<int, int>();
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private int? _scoreA;
+    private int? _scoreB;
+    private bool _saving;
+    private string? _error;
+
+    protected override void OnParametersSet()
+    {
+        _scoreA = Match.ScoreA;
+        _scoreB = Match.ScoreB;
+        _error = null;
+    }
+
+    private string TeamName(int id) => Teams.TryGetValue(id, out var t) ? t.Name : $"#{id}";
+
+    private RenderFragment TeamCell(int? teamId, int? score, bool isWinner) => __builder =>
+    {
+        if (teamId is int id && Teams.TryGetValue(id, out var team))
+        {
+            <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-xs" />
+            <a class="match-team-name" href="/teams/@team.Id" target="_blank">@team.Name</a>
+            <span class="match-team-tag">@team.Tag</span>
+            @if (Seeds.TryGetValue(team.Id, out var seed))
+            {
+                <span class="seed-chip">#@seed</span>
+            }
+            @if (score is not null)
+            {
+                <span class="match-score">@score</span>
+            }
+            @if (isWinner)
+            {
+                <span class="winner-mark">✓</span>
+            }
+        }
+        else
+        {
+            <span class="team-logo team-logo-xs team-logo-fallback">?</span>
+            <span class="match-team-name muted">@L["bracket.tbd"]</span>
+        }
+    };
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _error = null;
+        if (_scoreA is null || _scoreB is null)
+        {
+            _error = L["validation.score"];
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var (ok, error) = await Bracket.SetResultAsync(Match.Id, _scoreA.Value, _scoreB.Value);
+            if (!ok)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            await OnSaved.InvokeAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

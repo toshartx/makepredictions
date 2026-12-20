@@ -1,0 +1,162 @@
+@page "/streams/{Id:int}"
+@inject LanguageService L
+@inject StreamService Streams
+@inject UserState Users
+@inject NavigationManager Nav
+
+<PageTitle>@(_stream?.Title ?? L["stream.title"]) — Make Predictions</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_stream is null)
+{
+    <section class="container page-section">
+        <div class="empty-state">
+            <div class="empty-icon">404</div>
+            <h1>@L["error.streamNotFound"]</h1>
+            <a class="btn btn-primary" href="/streams">@L["nav.streams"]</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="container stream-page">
+        <div class="stream-header">
+            <div>
+                <div class="tournament-badges">
+                    @if (_stream.IsActive)
+                    {
+                        <span class="live-badge"><span class="live-dot"></span>@L["stream.live"]</span>
+                    }
+                    else
+                    {
+                        <span class="status-badge status-cancelled">@L["stream.offline"]</span>
+                    }
+                    @if (_stream.Tournament is not null)
+                    {
+                        <a class="format-chip" href="/tournaments/@_stream.Tournament.Id">@_stream.Tournament.Title</a>
+                    }
+                </div>
+                <h1>@_stream.Title</h1>
+            </div>
+            <div class="stream-points">
+                @if (_user is null)
+                {
+                    <a class="btn btn-primary" href="@LoginUrl">@L["stream.pointsGuest"]</a>
+                }
+                else if (_awarded > 0)
+                {
+                    <span class="points-toast">✓ @L.Format("stream.pointsAwarded", _awarded)</span>
+                }
+                else if (_alreadyAwarded)
+                {
+                    <span class="points-toast muted">@L["stream.pointsAlready"]</span>
+                }
+            </div>
+        </div>
+
+        <div class="stream-layout">
+            <div class="stream-player panel">
+                @if (_stream.IsActive)
+                {
+                    <div class="player-frame">
+                        <iframe src="@_stream.EmbedUrl"
+                                title="@_stream.Title"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                allowfullscreen></iframe>
+                    </div>
+                }
+                else
+                {
+                    <div class="player-offline">
+                        <span class="empty-icon">▶</span>
+                        <h2>@L["stream.offline"]</h2>
+                    </div>
+                }
+
+                @if (_stream.Tournament is not null)
+                {
+                    <div class="stream-tournament-info">
+                        <div>
+                            <span class="eyebrow">@L["stream.tournament"]</span>
+                            <h3>@_stream.Tournament.Title</h3>
+                            <p>@_stream.Tournament.Description</p>
+                            <p class="muted">@_stream.Tournament.StartDate.ToString("dd.MM.yyyy") — @_stream.Tournament.EndDate.ToString("dd.MM.yyyy")</p>
+                        </div>
+                        <a class="btn btn-ghost" href="/tournaments/@_stream.Tournament.Id">@L["stream.openTournament"] →</a>
+                    </div>
+                }
+            </div>
+
+            <aside class="stream-sidebar panel">
+                <div class="sidebar-head">
+                    <span class="eyebrow">@L["stream.sidebar"]</span>
+                    <span class="soon-chip">@L["common.comingSoon"]</span>
+                </div>
+                <h2>@L["stream.sidebar"]</h2>
+                <p class="muted">@L["stream.sidebarHint"]</p>
+
+                <div class="activity-card activity-quiz">
+                    <div class="activity-head">
+                        <span class="activity-icon">?</span>
+                        <span>@L["stream.quizSoon"]</span>
+                    </div>
+                    <div class="activity-timer"><span style="width:62%"></span></div>
+                    <small class="muted">@L["common.comingSoon"]</small>
+                </div>
+
+                <div class="activity-card activity-button">
+                    <div class="activity-head">
+                        <span class="activity-icon">+</span>
+                        <span>@L["stream.buttonSoon"]</span>
+                    </div>
+                    <small class="muted">@L["common.comingSoon"]</small>
+                </div>
+
+                <div class="sidebar-schedule">
+                    <h3>@L["stream.schedule"]</h3>
+                    <p>@L.Format("stream.scheduleValue",
+                                       _stream.QuizCountMin, _stream.QuizCountMax,
+                                       _stream.ButtonCountMin, _stream.ButtonCountMax,
+                                       _stream.SessionHoursMin, _stream.SessionHoursMax,
+                                       _stream.InteractionDurationSeconds)</p>
+                </div>
+            </aside>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private bool _loading = true;
+    private Stream? _stream;
+    private AppUser? _user;
+    private int _awarded;
+    private bool _alreadyAwarded;
+    private string LoginUrl => $"/login?returnUrl={Uri.EscapeDataString($"/streams/{Id}")}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _awarded = 0;
+        _alreadyAwarded = false;
+        _user = await Users.GetAsync();
+        _stream = await Streams.GetAsync(Id);
+
+        if (_stream is not null && _stream.IsActive && _user is not null)
+        {
+            var (awarded, already) = await Streams.AwardViewAsync(_user.Id, _stream.Id);
+            _awarded = awarded;
+            _alreadyAwarded = already;
+            if (awarded > 0)
+            {
+                Users.Invalidate();
+                _user = await Users.GetAsync();
+            }
+        }
+
+        _loading = false;
+    }
+}

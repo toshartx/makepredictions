@@ -1,0 +1,700 @@
+@page "/admin/tournaments/{Id:int}"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject TournamentService Tournaments
+@inject BracketService Bracket
+@inject TeamService TeamsService
+@inject AppDbContext Db
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(_tournament?.Title ?? L["admin.editTournament"]) — Make Predictions</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_tournament is null)
+{
+    <section class="container page-section">
+        <div class="empty-state">
+            <div class="empty-icon">404</div>
+            <h1>@L["error.tournamentNotFound"]</h1>
+            <a class="btn btn-primary" href="/admin/tournaments">@L["admin.tournaments.title"]</a>
+        </div>
+    </section>
+}
+else
+{
+    var statusKey = _tournament.Status.ToString().ToLowerInvariant();
+
+    <section class="page-hero page-hero-compact admin-hero">
+        <div class="container">
+            <a class="back-link" href="/admin/tournaments">← @L["admin.tournaments.title"]</a>
+            <div class="admin-hero-row">
+                <div>
+                    <span class="eyebrow">@L["nav.admin"] / @L["admin.tournaments"]</span>
+                    <h1>@_tournament.Title</h1>
+                    <div class="tournament-badges">
+                        <span class="status-badge status-@statusKey">@L[$"common.{statusKey}"]</span>
+                        <span class="format-chip">@L[$"common.{(_tournament.Format == TournamentFormat.SingleElimination ? "singleElimination" : "doubleElimination")}"]</span>
+                        <span class="format-chip">@_tournament.StartDate.ToString("dd.MM.yyyy HH:mm") — @_tournament.EndDate.ToString("dd.MM.yyyy HH:mm")</span>
+                    </div>
+                </div>
+                <div class="admin-hero-actions">
+                    <a class="btn btn-ghost btn-sm" href="/tournaments/@_tournament.Id" target="_blank">@L["home.hero.viewTournament"] ↗</a>
+                    @if (_tournament.Status == TournamentStatus.Planned)
+                    {
+                        <button class="btn btn-primary" @onclick="() => SetStatusAsync(TournamentStatus.Ongoing)">▶ @L["admin.tournaments.start"]</button>
+                    }
+                    else if (_tournament.Status == TournamentStatus.Ongoing)
+                    {
+                        <button class="btn btn-soft" @onclick="() => SetStatusAsync(TournamentStatus.Finished)">■ @L["admin.tournaments.finish"]</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container page-section">
+        @if (_message is not null)
+        {
+            <div class="alert alert-success">✓ @_message</div>
+        }
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="tabs">
+            <button class="tab @(_tab == "overview" ? "active" : "")" @onclick='() => _tab = "overview"'>@L["admin.tournaments.overviewTab"]</button>
+            <button class="tab @(_tab == "teams" ? "active" : "")" @onclick='() => _tab = "teams"'>@L["admin.tournaments.teamsTab"] <span class="tab-count">@_tournament.TournamentTeams.Count/@_tournament.TeamCount</span></button>
+            <button class="tab @(_tab == "bracket" ? "active" : "")" @onclick='() => _tab = "bracket"'>@L["admin.tournaments.bracketTab"] <span class="tab-count">@_matches.Count</span></button>
+            <button class="tab @(_tab == "scoring" ? "active" : "")" @onclick='() => _tab = "scoring"'>@L["admin.tournaments.scoringTab"]</button>
+        </div>
+
+        @if (_tab == "overview")
+        {
+            <div class="tab-panel">
+                <div class="panel form-panel">
+                    <h2>@L["admin.tournaments.details"]</h2>
+                    <div class="form-grid">
+                        <div class="form-stack">
+                            <label class="field">
+                                <span>@L["common.title"] *</span>
+                                <input @bind="_title" maxlength="120" />
+                            </label>
+                            <label class="field">
+                                <span>@L["common.description"]</span>
+                                <textarea @bind="_description" rows="4"></textarea>
+                            </label>
+                            <div class="field-row">
+                                <label class="field">
+                                    <span>@L["admin.tournaments.startDate"]</span>
+                                    <InputDate @bind-Value="_startDate" Type="InputDateType.DateTimeLocal" />
+                                </label>
+                                <label class="field">
+                                    <span>@L["admin.tournaments.endDate"]</span>
+                                    <InputDate @bind-Value="_endDate" Type="InputDateType.DateTimeLocal" />
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-stack">
+                            <div class="field-row">
+                                <label class="field">
+                                    <span>@L["admin.tournaments.stage"]</span>
+                                    <select value="SingleStage" disabled>
+                                        <option value="SingleStage">@L["common.singleStage"]</option>
+                                    </select>
+                                    <small>@L["admin.tournaments.twoStageTodo"]</small>
+                                </label>
+                                <label class="field">
+                                    <span>@L["admin.tournaments.format"]</span>
+                                    <select @bind="_format" disabled="@(_tournament.Status != TournamentStatus.Planned)">
+                                        <option value="@TournamentFormat.SingleElimination">@L["common.singleElimination"]</option>
+                                        <option value="@TournamentFormat.DoubleElimination">@L["common.doubleElimination"]</option>
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="field-row">
+                                <label class="field">
+                                    <span>@L["admin.tournaments.teamCount"]</span>
+                                    <input type="number" min="2" max="64" @bind="_teamCount" disabled="@(_tournament.Status != TournamentStatus.Planned)" />
+                                    <small>@L["admin.tournaments.teamCountHint"]</small>
+                                </label>
+                                <label class="field">
+                                    <span>@L["admin.tournaments.defaultPoints"]</span>
+                                    <input type="number" min="0" @bind="_points" />
+                                </label>
+                            </div>
+                            <div class="hint-box">
+                                <strong>@L["admin.tournaments.bracketStatus"]</strong>
+                                <p>
+                                    @if (_tournament.BracketGeneratedAt is not null)
+                                    {
+                                        <span>@L["common.created"]: @_tournament.BracketGeneratedAt.Value.ToString("dd.MM.yyyy HH:mm") · @_matches.Count @L["common.matches"].ToLowerInvariant()</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@L["admin.tournaments.noBracket"]</span>
+                                    }
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-primary" @onclick="SaveSettingsAsync">@L["admin.tournaments.saveSettings"]</button>
+                        @if (_tournament.Status == TournamentStatus.Planned)
+                        {
+                            <button class="btn btn-danger" @onclick="DeleteTournamentAsync">@L["common.delete"]</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (_tab == "teams")
+        {
+            <div class="tab-panel">
+                @if (_tournament.Status != TournamentStatus.Planned)
+                {
+                    <div class="alert alert-warning">🔒 @L["admin.tournaments.locked"]</div>
+                }
+                else
+                {
+                    <div class="hint-box">
+                        <strong>@L["admin.tournaments.seedHint"]</strong>
+                        <p>@L["admin.tournaments.fillTeams"] · @L["admin.tournaments.teamCountHint"]</p>
+                    </div>
+                }
+
+                <div class="teams-fill-grid">
+                    <div class="panel">
+                        <div class="panel-head">
+                            <h2>@L["admin.tournaments.fillTeams"]</h2>
+                            <span class="count-pill @(_selected.Count != _tournament.TeamCount ? "count-warn" : "")">@_selected.Count / @_tournament.TeamCount</span>
+                        </div>
+                        @if (_selected.Count != _tournament.TeamCount)
+                        {
+                            <p class="inline-warning">@L.Format("admin.tournaments.teamCountMismatch", _tournament.TeamCount)</p>
+                        }
+                        @if (_selected.Count == 0)
+                        {
+                            <div class="empty-state small"><p>@L["admin.tournaments.noTeams"]</p></div>
+                        }
+                        else
+                        {
+                            <ol class="seed-list">
+                                @for (var i = 0; i < _selected.Count; i++)
+                                {
+                                    var iLocal = i;
+                                    var tt = _selected[i];
+                                    <li class="seed-row">
+                                        <span class="seed-number">@tt.Seed</span>
+                                        <TeamLogo LogoUrl="tt.Team.LogoUrl" Name="tt.Team.Name" Tag="tt.Team.Tag" SizeClass="team-logo-sm" />
+                                        <span class="seed-team">
+                                            <strong>@tt.Team.Name</strong>
+                                            <small>@tt.Team.Tag</small>
+                                        </span>
+                                        @if (_tournament.Status == TournamentStatus.Planned)
+                                        {
+                                            <span class="seed-actions">
+                                                <button class="icon-btn" title="@L["common.up"]" disabled="@(iLocal == 0)" @onclick="() => MoveTeamAsync(tt.TeamId, -1)">↑</button>
+                                                <button class="icon-btn" title="@L["common.down"]" disabled="@(iLocal == _selected.Count - 1)" @onclick="() => MoveTeamAsync(tt.TeamId, 1)">↓</button>
+                                                <button class="icon-btn danger" title="@L["common.remove"]" @onclick="() => RemoveTeamAsync(tt.TeamId)">✕</button>
+                                            </span>
+                                        }
+                                    </li>
+                                }
+                            </ol>
+                        }
+
+                        @if (_tournament.Status == TournamentStatus.Planned)
+                        {
+                            <div class="form-actions">
+                                @if (_matches.Count == 0)
+                                {
+                                    <button class="btn btn-primary btn-lg" disabled="@(_generating || _selected.Count != _tournament.TeamCount)" @onclick="() => GenerateAsync(false)">
+                                        @(_generating ? L["common.loading"] : "⚡ " + L["admin.tournaments.generate"])
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-primary btn-lg" disabled="@(_generating || _selected.Count != _tournament.TeamCount)" @onclick="() => GenerateAsync(true)">
+                                        @(_generating ? L["common.loading"] : "↻ " + L["admin.tournaments.regenerate"])
+                                    </button>
+                                }
+                            </div>
+                            @if (_matches.Count > 0)
+                            {
+                                <p class="muted small-note">@L["admin.tournaments.regenerateConfirm"]</p>
+                            }
+                        }
+                        else
+                        {
+                            <div class="hint-box">@L["admin.tournaments.regenerateLocked"]: @L["admin.tournaments.locked"]</div>
+                        }
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-head">
+                            <h2>@L["admin.tournaments.add"]</h2>
+                            <span class="muted">@_available.Count</span>
+                        </div>
+                        <form class="search-box search-box-dark" @onsubmit="SearchTeamsAsync" @onsubmit:preventDefault>
+                            <span class="search-icon">⌕</span>
+                            <input type="search" @bind="_teamSearch" placeholder="@L["admin.tournaments.searchTeams"]" disabled="@(_tournament.Status != TournamentStatus.Planned)" />
+                        </form>
+                        @if (_available.Count == 0)
+                        {
+                            <div class="empty-state small"><p>@L["common.noData"]</p></div>
+                        }
+                        else
+                        {
+                            <div class="available-list">
+                                @foreach (var team in _available)
+                                {
+                                    <div class="available-row">
+                                        <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-sm" />
+                                        <span class="seed-team">
+                                            <strong>@team.Name</strong>
+                                            <small>@team.Tag</small>
+                                        </span>
+                                        <button class="btn btn-soft btn-sm" disabled="@(_tournament.Status != TournamentStatus.Planned || _selected.Count >= _tournament.TeamCount)" @onclick="() => AddTeamAsync(team.Id)">+ @L["common.add"]</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (_tab == "bracket")
+        {
+            <div class="tab-panel">
+                @if (_matches.Count == 0)
+                {
+                    <div class="empty-state">
+                        <div class="empty-icon">⛨</div>
+                        <h2>@L["tournament.noBracket"]</h2>
+                        <p>@L["admin.tournaments.generateFirst"]</p>
+                        <button class="btn btn-primary" @onclick='() => _tab = "teams"'>@L["admin.tournaments.teamsTab"] →</button>
+                    </div>
+                }
+                else
+                {
+                    @if (_tournament.Status == TournamentStatus.Planned)
+                    {
+                        <div class="alert alert-warning">@L["admin.tournaments.startFirst"]</div>
+                    }
+                    else if (_tournament.Status == TournamentStatus.Finished)
+                    {
+                        <div class="alert alert-warning">🔒 @L["admin.tournaments.finished"]</div>
+                    }
+                    else
+                    {
+                        <div class="hint-box">@L["admin.tournaments.scores"] · @L["admin.tournaments.resultSaved"]</div>
+                    }
+
+                    <AdminBracketEditor Matches="_matches" Teams="_teams" Seeds="_seeds"
+                                        Editable="@(_tournament.Status == TournamentStatus.Ongoing)"
+                                        OnSaved="OnResultSaved" />
+                }
+            </div>
+        }
+
+        @if (_tab == "scoring")
+        {
+            <div class="tab-panel">
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2>@L["admin.tournaments.roundPoints"]</h2>
+                            <p class="muted">@L["admin.tournaments.defaultPoints"]: @_tournament.PointsForCorrectPrediction @L["common.pts"]. @L["admin.points.hint"]</p>
+                        </div>
+                    </div>
+                    @if (_roundRows.Count == 0)
+                    {
+                        <div class="empty-state small"><p>@L["admin.tournaments.generateFirst"]</p></div>
+                    }
+                    else
+                    {
+                        <div class="round-points-grid">
+                            @foreach (var row in _roundRows)
+                            {
+                                <label class="round-point-row">
+                                    <span>@row.Label</span>
+                                    <input type="number" min="0" @bind="row.Points" />
+                                    <small>@L["common.pts"]</small>
+                                </label>
+                            }
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary" @onclick="SaveRoundPointsAsync">@L["common.save"]</button>
+                        </div>
+                    }
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2>@L["admin.tournaments.matchPoints"]</h2>
+                            <p class="muted">@L["admin.tournaments.scheduledAt"]</p>
+                        </div>
+                    </div>
+                    @if (_scheduleRows.Count == 0)
+                    {
+                        <div class="empty-state small"><p>@L["admin.tournaments.generateFirst"]</p></div>
+                    }
+                    else
+                    {
+                        <div class="table-wrap">
+                            <table class="data-table schedule-table">
+                                <thead>
+                                    <tr>
+                                        <th>@L["common.match"]</th>
+                                        <th>@L["admin.tournaments.scheduledAt"]</th>
+                                        <th>@L["admin.tournaments.overridePoints"]</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in _scheduleRows)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@row.Label</strong>
+                                                @if (row.IsCompleted)
+                                                {
+                                                    <span class="state-tag state-locked">@L["common.completed"]</span>
+                                                }
+                                            </td>
+                                            <td><input type="datetime-local" @bind="row.ScheduledAt" /></td>
+                                            <td><input type="number" min="0" placeholder="@_tournament.PointsForCorrectPrediction" @bind="row.PointsOverride" /></td>
+                                            <td><button class="btn btn-soft btn-sm" @onclick="() => SaveMatchRowAsync(row)">@L["common.save"]</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool _loading = true;
+    private bool _generating;
+    private Tournament? _tournament;
+    private List<TournamentTeam> _selected = [];
+    private List<Match> _matches = [];
+    private Dictionary<int, Team> _teams = [];
+    private Dictionary<int, int> _seeds = [];
+    private Dictionary<(BracketSide Side, int Round), int> _roundPoints = [];
+    private List<Team> _available = [];
+    private List<RoundPointRow> _roundRows = [];
+    private List<MatchSettingsRow> _scheduleRows = [];
+    private string _teamSearch = string.Empty;
+    private string _tab = "overview";
+    private string? _message;
+    private string? _error;
+
+    // Tournament settings form.
+    private string _title = string.Empty;
+    private string _description = string.Empty;
+    private DateTime _startDate;
+    private DateTime _endDate;
+    private TournamentFormat _format;
+    private int _teamCount;
+    private int _points;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        await LoadAllAsync(applySettings: true);
+        _loading = false;
+    }
+
+    private async Task LoadAllAsync(bool applySettings = false)
+    {
+        _tournament = await Tournaments.GetFullAsync(Id);
+        if (_tournament is null) return;
+
+        _selected = _tournament.TournamentTeams.OrderBy(t => t.Seed).ToList();
+        if (applySettings)
+        {
+            _title = _tournament.Title;
+            _description = _tournament.Description;
+            _startDate = _tournament.StartDate;
+            _endDate = _tournament.EndDate;
+            _format = _tournament.Format;
+            _teamCount = _tournament.TeamCount;
+            _points = _tournament.PointsForCorrectPrediction;
+        }
+
+        await LoadMatchesAsync();
+        await LoadAvailableAsync();
+    }
+
+    private async Task LoadMatchesAsync()
+    {
+        _matches = await Db.Matches
+            .AsNoTracking()
+            .Include(m => m.TeamA)
+            .Include(m => m.TeamB)
+            .Where(m => m.TournamentId == Id)
+            .OrderBy(m => m.BracketSide)
+            .ThenBy(m => m.Round)
+            .ThenBy(m => m.MatchNumber)
+            .ToListAsync();
+        _teams = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
+        _seeds = _tournament?.TournamentTeams.ToDictionary(t => t.TeamId, t => t.Seed) ?? [];
+        _roundPoints = await Bracket.GetRoundPointsAsync(Id);
+
+        _roundRows = _matches
+            .Select(m => (m.BracketSide, m.Round))
+            .Distinct()
+            .OrderBy(x => x.BracketSide)
+            .ThenBy(x => x.Round)
+            .Select(x => new RoundPointRow
+            {
+                Side = x.BracketSide,
+                Round = x.Round,
+                Label = $"{SideName(x.BracketSide)} · {L["bracket.round"].Replace("{0}", x.Round.ToString())}",
+                Points = _roundPoints.TryGetValue(x, out var p) ? p : (_tournament?.PointsForCorrectPrediction ?? 20)
+            })
+            .ToList();
+
+        RebuildScheduleRows();
+    }
+
+    private void RebuildScheduleRows()
+    {
+        _scheduleRows = _matches.Select(m => new MatchSettingsRow
+        {
+            MatchId = m.Id,
+            Label = $"{m.BracketSide switch { BracketSide.Upper => L["common.upperBracket"], BracketSide.Lower => L["common.lowerBracket"], _ => L["common.grandFinal"] }} · R{m.Round}M{m.MatchNumber} · {TeamName(m.TeamAId)} vs {TeamName(m.TeamBId)}",
+            ScheduledAt = m.ScheduledAt,
+            PointsOverride = m.PointsForCorrectPrediction,
+            IsCompleted = m.Status is MatchStatus.Completed or MatchStatus.Cancelled
+        }).ToList();
+    }
+
+    private string TeamName(int? id) => id is int teamId && _teams.TryGetValue(teamId, out var t) ? t.Name : "TBD";
+
+    private string SideName(BracketSide side) => side switch
+    {
+        BracketSide.Upper => _matches.Any(m => m.BracketSide == BracketSide.Lower) ? L["common.upperBracket"] : L["tournament.bracket"],
+        BracketSide.Lower => L["common.lowerBracket"],
+        _ => L["common.grandFinal"]
+    };
+
+    private string ErrorText(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return L["error.unknown"];
+        var parts = error.Split('|', 2);
+        if (parts.Length == 2 && Strings.All.ContainsKey(parts[0])) return L.Format(parts[0], parts[1]);
+        return Strings.All.ContainsKey(error) ? L[error] : error;
+    }
+
+    private void ClearMessages()
+    {
+        _message = null;
+        _error = null;
+    }
+
+    private async Task LoadAvailableAsync()
+    {
+        _available = await Tournaments.GetAvailableTeamsAsync(Id, _teamSearch);
+    }
+
+    private async Task SearchTeamsAsync()
+    {
+        await LoadAvailableAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        ClearMessages();
+        if (_tournament is null) return;
+        var (ok, error, _) = await Tournaments.SaveAsync(
+            Id, _title, _description, _startDate, _endDate,
+            _tournament.StageType, _format, _teamCount, _points,
+            _tournament.GroupCount, _tournament.GroupFormat,
+            _tournament.PlayoffTeamCount, _tournament.PlayoffFormat);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadAllAsync(applySettings: true);
+        _message = L["admin.tournaments.settingsSaved"];
+    }
+
+    private async Task DeleteTournamentAsync()
+    {
+        ClearMessages();
+        if (_tournament is null) return;
+        var confirmed = await JS.InvokeAsync<bool>("app.confirm",
+            $"{L["common.delete"]} \"{_tournament.Title}\"?");
+        if (!confirmed) return;
+        var (ok, error) = await Tournaments.DeleteAsync(Id);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        Nav.NavigateTo("/admin/tournaments");
+    }
+
+    private async Task SetStatusAsync(TournamentStatus status)
+    {
+        ClearMessages();
+        var (ok, error) = await Tournaments.SetStatusAsync(Id, status);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadAllAsync(applySettings: false);
+        _message = status == TournamentStatus.Ongoing ? L["admin.tournaments.started"] : L["admin.tournaments.finished"];
+    }
+
+    private async Task AddTeamAsync(int teamId)
+    {
+        ClearMessages();
+        if (_tournament is null) return;
+        if (_selected.Count >= _tournament.TeamCount)
+        {
+            _error = ErrorText($"admin.tournaments.teamCountMismatch|{_tournament.TeamCount}");
+            return;
+        }
+
+        var (ok, error) = await Tournaments.AddTeamAsync(Id, teamId);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private async Task RemoveTeamAsync(int teamId)
+    {
+        ClearMessages();
+        var (ok, error) = await Tournaments.RemoveTeamAsync(Id, teamId);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private async Task MoveTeamAsync(int teamId, int direction)
+    {
+        ClearMessages();
+        var (ok, error) = await Tournaments.MoveTeamAsync(Id, teamId, direction);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadAllAsync();
+    }
+
+    private async Task GenerateAsync(bool regenerate)
+    {
+        ClearMessages();
+        if (_generating) return;
+        if (regenerate)
+        {
+            var confirmed = await JS.InvokeAsync<bool>("app.confirm", L["admin.tournaments.regenerateConfirm"]);
+            if (!confirmed) return;
+        }
+
+        _generating = true;
+        try
+        {
+            var (ok, error) = await Bracket.GenerateAsync(Id);
+            if (!ok)
+            {
+                _error = ErrorText(error);
+                return;
+            }
+
+            await LoadAllAsync();
+            _message = L["admin.tournaments.generated"];
+            _tab = "bracket";
+        }
+        finally
+        {
+            _generating = false;
+        }
+    }
+
+    private async Task OnResultSaved()
+    {
+        ClearMessages();
+        await LoadMatchesAsync();
+        _message = L["admin.tournaments.resultSaved"];
+    }
+
+    private async Task SaveRoundPointsAsync()
+    {
+        ClearMessages();
+        try
+        {
+            var values = _roundRows.ToDictionary(r => (r.Side, r.Round), r => r.Points);
+            await Tournaments.SaveRoundPointsAsync(Id, values);
+            _message = L["admin.tournaments.pointsSaved"];
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ErrorText(ex.Message);
+        }
+    }
+
+    private async Task SaveMatchRowAsync(MatchSettingsRow row)
+    {
+        ClearMessages();
+        var (ok, error) = await Tournaments.SaveMatchSettingsAsync(row.MatchId, row.ScheduledAt, row.PointsOverride);
+        if (!ok)
+        {
+            _error = ErrorText(error);
+            return;
+        }
+
+        await LoadMatchesAsync();
+        _message = L["admin.tournaments.scheduleSaved"];
+    }
+
+    private sealed class RoundPointRow
+    {
+        public BracketSide Side { get; init; }
+        public int Round { get; init; }
+        public string Label { get; init; } = string.Empty;
+        public int Points { get; set; }
+    }
+
+    private sealed class MatchSettingsRow
+    {
+        public int MatchId { get; init; }
+        public string Label { get; init; } = string.Empty;
+        public DateTime? ScheduledAt { get; set; }
+        public int? PointsOverride { get; set; }
+        public bool IsCompleted { get; init; }
+    }
+}

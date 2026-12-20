@@ -1,0 +1,266 @@
+@page "/admin/rewards"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject RewardService Rewards
+@inject IFileStorage Storage
+@inject IJSRuntime JS
+
+<PageTitle>@L["admin.rewards.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container admin-hero-row">
+        <div>
+            <span class="eyebrow">@L["nav.admin"] / @L["admin.rewards"]</span>
+            <h1>@L["admin.rewards.title"]</h1>
+            <p>@L["admin.rewards.subtitle"]</p>
+        </div>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="rewards-admin-grid">
+        <div class="panel form-panel">
+            <div class="panel-head">
+                <h2>@(_editingId is null ? L["admin.newReward"] : L["common.edit"] + ": " + _editingTitle)</h2>
+                @if (_editingId is not null)
+                {
+                    <button class="btn btn-ghost btn-sm" @onclick="ResetForm">@L["common.cancel"]</button>
+                }
+            </div>
+            <div class="hint-box">@L["admin.rewards.chainHint"]</div>
+
+            <div class="form-stack">
+                <label class="field">
+                    <span>@L["common.title"] *</span>
+                    <input @bind="_title" maxlength="120" required />
+                </label>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.rewards.required"] *</span>
+                        <input type="number" min="1" @bind="_requiredPoints" />
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.rewards.quantity"] *</span>
+                        <input type="number" min="1" @bind="_quantity" />
+                    </label>
+                </div>
+                <div class="field">
+                    <span class="field-label">@L["common.image"] *</span>
+                    <div class="logo-upload">
+                        <div class="logo-preview reward-preview">
+                            @if (!string.IsNullOrWhiteSpace(_previewUrl))
+                            {
+                                <img src="@_previewUrl" alt="Reward preview" />
+                            }
+                            else
+                            {
+                                <span class="muted">@L["common.image"]</span>
+                            }
+                        </div>
+                        <div>
+                            <InputFile OnChange="OnFileSelected" accept=".png,.jpg,.jpeg,.webp" />
+                            <small class="muted">@L["admin.teams.logoHint"]</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" disabled="@_saving" @onclick="SaveAsync">
+                    @(_saving ? L["common.loading"] : L["common.save"])
+                </button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h2>@L["rewards.chain"]</h2>
+                <span class="muted">@_rewards.Count</span>
+            </div>
+            @if (_rewards.Count == 0)
+            {
+                <div class="empty-state small"><p>@L["admin.rewards.empty"]</p></div>
+            }
+            else
+            {
+                <div class="admin-reward-list">
+                    @foreach (var reward in _rewards)
+                    {
+                        <article class="admin-reward-row @(_editingId == reward.Id ? "is-editing" : "")">
+                            <span class="reward-order">#@reward.OrderIndex</span>
+                            <div class="reward-thumb">
+                                @if (!string.IsNullOrWhiteSpace(reward.ImageUrl))
+                                {
+                                    <img src="@reward.ImageUrl" alt="@reward.Title" />
+                                }
+                            </div>
+                            <div class="admin-reward-main">
+                                <h3>@reward.Title</h3>
+                                <p class="muted">@L["rewards.required"]: <strong>@reward.RequiredPoints</strong> @L["common.pts"] · @L["rewards.quantity"]: <strong>×@reward.Quantity</strong></p>
+                            </div>
+                            <div class="admin-team-actions">
+                                <button class="btn btn-soft btn-sm" @onclick="() => Edit(reward)">@L["common.edit"]</button>
+                                <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(reward)">@L["common.delete"]</button>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<Reward> _rewards = [];
+    private int? _editingId;
+    private string _editingTitle = string.Empty;
+    private string _title = string.Empty;
+    private int _requiredPoints = 50;
+    private int _quantity = 1;
+    private string? _imageUrl;
+    private string? _previewUrl;
+    private IBrowserFile? _file;
+    private string? _message;
+    private string? _error;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _rewards = await Rewards.GetAllAsync();
+        if (_editingId is null && _requiredPoints <= 0)
+            _requiredPoints = (_rewards.LastOrDefault()?.RequiredPoints ?? 0) + 50;
+    }
+
+    private void Edit(Reward reward)
+    {
+        _message = null;
+        _error = null;
+        _editingId = reward.Id;
+        _editingTitle = reward.Title;
+        _title = reward.Title;
+        _requiredPoints = reward.RequiredPoints;
+        _quantity = reward.Quantity;
+        _imageUrl = reward.ImageUrl;
+        _previewUrl = reward.ImageUrl;
+        _file = null;
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _editingTitle = string.Empty;
+        _title = string.Empty;
+        _requiredPoints = (_rewards.LastOrDefault()?.RequiredPoints ?? 0) + 50;
+        _quantity = 1;
+        _imageUrl = null;
+        _previewUrl = null;
+        _file = null;
+        _error = null;
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+        {
+            _error = L["validation.fileType"];
+            return;
+        }
+
+        if (file.Size > 2 * 1024 * 1024)
+        {
+            _error = L["validation.fileSize"];
+            return;
+        }
+
+        _file = file;
+        try
+        {
+            await using var stream = file.OpenReadStream(2 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _previewUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}";
+        }
+        catch
+        {
+            _previewUrl = null;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _message = null;
+        _error = null;
+        _saving = true;
+        try
+        {
+            var imageUrl = _imageUrl ?? string.Empty;
+            if (_file is not null)
+            {
+                try
+                {
+                    imageUrl = await Storage.SaveImageAsync(_file, "rewards");
+                }
+                catch (InvalidOperationException ex) when (Strings.All.ContainsKey(ex.Message))
+                {
+                    _error = L[ex.Message];
+                    return;
+                }
+                catch
+                {
+                    _error = L["error.invalidFile"];
+                    return;
+                }
+            }
+
+            var (ok, error, _) = await Rewards.SaveAsync(_editingId, _title, imageUrl, _quantity, _requiredPoints);
+            if (!ok)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            await LoadAsync();
+            ResetForm();
+            _message = L["admin.rewards.saved"];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(Reward reward)
+    {
+        _message = null;
+        _error = null;
+        var confirmed = await JS.InvokeAsync<bool>("app.confirm", L.Format("admin.rewards.deleteConfirm", reward.Title));
+        if (!confirmed) return;
+        var (ok, error) = await Rewards.DeleteAsync(reward.Id);
+        if (!ok)
+        {
+            _error = L[error ?? "error.unknown"];
+            return;
+        }
+
+        if (_editingId == reward.Id) ResetForm();
+        await LoadAsync();
+        _message = L["admin.rewards.deleted"];
+    }
+}

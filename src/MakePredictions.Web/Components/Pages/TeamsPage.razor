@@ -1,0 +1,101 @@
+@page "/teams"
+@inject LanguageService L
+@inject TeamService Teams
+
+<PageTitle>@L["teams.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact">
+    <div class="container">
+        <span class="eyebrow">@L["nav.teams"]</span>
+        <h1>@L["teams.title"]</h1>
+        <p>@L["teams.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    <form class="toolbar" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <div class="search-box">
+            <span class="search-icon">⌕</span>
+            <input type="search" @bind="_search" placeholder="@L["teams.searchPlaceholder"]" aria-label="@L["common.search"]" />
+        </div>
+        <button class="btn btn-primary" type="submit">@L["common.search"]</button>
+    </form>
+
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">⛨</div>
+            <h2>@L["teams.empty"]</h2>
+            <p>@L["teams.subtitle"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="team-card-grid">
+            @foreach (var team in _items)
+            {
+                <a class="team-card" href="/teams/@team.Id">
+                    <div class="team-card-top">
+                        <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-lg" />
+                        <span class="tag-chip">@team.Tag</span>
+                    </div>
+                    <h3>@team.Name</h3>
+                    <p>@team.Description</p>
+                    <span class="team-card-link">@L["tournament.teams"] →</span>
+                </a>
+            }
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <div class="pagination">
+                <button class="btn btn-ghost btn-sm" disabled="@(_page <= 1)" @onclick="() => GoAsync(_page - 1)">← @L["common.prev"]</button>
+                <span>@L["common.page"] @_page @L["common.of"] @_totalPages</span>
+                <button class="btn btn-ghost btn-sm" disabled="@(_page >= _totalPages)" @onclick="() => GoAsync(_page + 1)">@L["common.next"] →</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 12;
+    private List<Team> _items = [];
+    private string _search = string.Empty;
+    private string _appliedSearch = string.Empty;
+    private int _page = 1;
+    private int _total;
+    private bool _loading = true;
+
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var (items, total) = await Teams.GetPageAsync(_page, PageSize, _appliedSearch);
+        _items = items.ToList();
+        _total = total;
+        _loading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _appliedSearch = _search;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoAsync(int page)
+    {
+        _page = Math.Clamp(page, 1, _totalPages);
+        await LoadAsync();
+    }
+}

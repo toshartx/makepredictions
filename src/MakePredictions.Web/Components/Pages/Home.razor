@@ -1,0 +1,243 @@
+@page "/"
+@inject LanguageService L
+@inject TournamentService Tournaments
+@inject TeamService Teams
+@inject RewardService Rewards
+@inject StreamService Streams
+@inject UserState Users
+@inject NavigationManager Nav
+
+<PageTitle>Make Predictions — @L["app.tagline"]</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else
+{
+    <section class="hero">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="container hero-inner">
+            <div class="hero-copy">
+                <span class="eyebrow">@L["home.hero.badge"]</span>
+                <h1>@L["home.hero.title"]</h1>
+                <p class="hero-lead">@L["home.hero.subtitle"]</p>
+                <div class="hero-actions">
+                    @if (_featured is not null)
+                    {
+                        <a class="btn btn-primary btn-lg" href="/tournaments/@_featured.Id/predict">@L["home.hero.predict"]</a>
+                        <a class="btn btn-outline btn-lg" href="/tournaments/@_featured.Id">@L["home.hero.viewTournament"]</a>
+                    }
+                    @if (_activeStream is not null)
+                    {
+                        <a class="btn btn-live btn-lg" href="/streams/@_activeStream.Id"><span class="live-dot"></span>@L["home.hero.live"]</a>
+                    }
+                </div>
+                @if (_featured is not null)
+                {
+                    <div class="hero-meta">
+                        <span class="status-badge status-@_featured.Status.ToString().ToLowerInvariant()">@L[$"common.{_featured.Status.ToString().ToLowerInvariant()}"]</span>
+                        <span>@_featured.Title</span>
+                        <span>@_featured.StartDate.ToString("dd.MM.yyyy") — @_featured.EndDate.ToString("dd.MM.yyyy")</span>
+                        <span>@L[$"common.{(_featured.Format == TournamentFormat.SingleElimination ? "singleElimination" : "doubleElimination")}"]</span>
+                    </div>
+                }
+            </div>
+
+            <aside class="hero-card">
+                @if (_user is not null)
+                {
+                    <div class="hero-card-top">
+                        <span class="eyebrow">@L["home.hero.progress"]</span>
+                        <span class="hero-points"><span class="coin">◆</span> @_user.PointsBalance</span>
+                    </div>
+                    @if (_nextReward is not null)
+                    {
+                        <h3>@_nextReward.Reward.Title</h3>
+                        <div class="progress-bar">
+                            <span style="width:@ProgressPercent%"></span>
+                        </div>
+                        <p class="muted">@L["home.hero.nextReward"]: @_nextReward.Reward.RequiredPoints @L["common.pts"] · @L["rewards.quantity"]: @_nextReward.Reward.Quantity</p>
+                    }
+                    else if (_rewards.Count > 0)
+                    {
+                        <h3>@L["rewards.title"]</h3>
+                        <p class="muted">@L["rewards.issued"]</p>
+                    }
+                    else
+                    {
+                        <p class="muted">@L["rewards.noRewards"]</p>
+                    }
+                    <a class="btn btn-soft btn-block" href="/profile">@L["nav.profile"]</a>
+                }
+                else
+                {
+                    <div class="hero-card-top">
+                        <span class="eyebrow">@L["nav.login"]</span>
+                    </div>
+                    <h3>@L["home.hero.loginPrompt"]</h3>
+                    <p class="muted">@L["predictions.basePoints"]: 20 @L["common.pts"]</p>
+                    <a class="btn btn-primary btn-block" href="/login?returnUrl=%2F">@L["nav.login"]</a>
+                    <a class="btn btn-ghost btn-block" href="/register">@L["nav.register"]</a>
+                }
+                <div class="hero-card-stats">
+                    <div><strong>@_allTournaments.Count</strong><span>@L["common.tournaments"]</span></div>
+                    <div><strong>@_teamCount</strong><span>@L["common.teams"]</span></div>
+                    <div><strong>@_rewards.Count</strong><span>@L["admin.rewards"]</span></div>
+                </div>
+            </aside>
+        </div>
+        <div class="hero-tear" aria-hidden="true"></div>
+    </section>
+
+    <section class="container page-section">
+        @if (_featured is not null)
+        {
+            <div class="section-head">
+                <div>
+                    <span class="eyebrow">@_featured.Title</span>
+                    <h2>@L["home.days.title"]</h2>
+                    <p>@L["home.days.subtitle"]</p>
+                </div>
+                <a class="btn btn-ghost" href="/tournaments/@_featured.Id">@L["home.hero.viewTournament"] →</a>
+            </div>
+            <div class="day-grid">
+                @for (var i = 0; i < _days.Count; i++)
+                {
+                    var day = _days[i];
+                    <a class="day-card" href="/tournaments/@_featured.Id/predict">
+                        <span class="day-card-num">@L["common.day"] @day.Number</span>
+                        <span class="day-card-date">@day.Date.ToString("dd MMMM, dddd")</span>
+                        <span class="day-card-matches">@day.MatchCount @L["home.days.matches"]</span>
+                        <span class="day-card-link">@L["home.hero.predict"] →</span>
+                        <span class="day-card-watermark">@(day.Number < 10 ? "0" : "")@day.Number</span>
+                    </a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="empty-state">
+                <h2>@L["home.noTournament"]</h2>
+                <p>@L["home.hero.subtitle"]</p>
+            </div>
+        }
+    </section>
+
+    <section class="container page-section">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">@L["nav.teams"]</span>
+                <h2>@L["home.teams.title"]</h2>
+                <p>@L["home.teams.subtitle"]</p>
+            </div>
+            <a class="btn btn-ghost" href="/teams">@L["home.teams.all"] →</a>
+        </div>
+        <div class="team-grid">
+            @foreach (var team in _teams)
+            {
+                <a class="team-tile" href="/teams/@team.Id">
+                    <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-md" />
+                    <span class="team-tile-info">
+                        <strong>@team.Name</strong>
+                        <span>@team.Tag</span>
+                    </span>
+                    <span class="team-tile-arrow">↗</span>
+                </a>
+            }
+        </div>
+    </section>
+
+    @if (_activeStream is not null)
+    {
+        <section class="container page-section">
+            <div class="stream-banner">
+                <div>
+                    <span class="eyebrow"><span class="live-dot"></span> @L["stream.live"]</span>
+                    <h2>@_activeStream.Title</h2>
+                    <p>@L["home.streams.subtitle"]</p>
+                </div>
+                <a class="btn btn-live btn-lg" href="/streams/@_activeStream.Id">@L["home.hero.live"] →</a>
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private List<Tournament> _allTournaments = [];
+    private Tournament? _featured;
+    private List<Team> _teams = [];
+    private int _teamCount;
+    private List<RewardChainItem> _rewards = [];
+    private RewardChainItem? _nextReward;
+    private Stream? _activeStream;
+    private AppUser? _user;
+    private List<DayInfo> _days = [];
+
+    private int ProgressPercent
+    {
+        get
+        {
+            if (_nextReward is null || _user is null) return 100;
+            var required = Math.Max(1, _nextReward.Reward.RequiredPoints);
+            return Math.Clamp((int)Math.Round(_user.PointsBalance * 100.0 / required), 0, 100);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await Users.GetAsync();
+        _allTournaments = await Tournaments.GetAllAsync();
+        _featured = _allTournaments.FirstOrDefault(t => t.Status == TournamentStatus.Ongoing)
+                    ?? _allTournaments.FirstOrDefault(t => t.Status == TournamentStatus.Planned)
+                    ?? _allTournaments.FirstOrDefault();
+
+        var (teams, total) = await Teams.GetPageAsync(1, 8);
+        _teams = teams.ToList();
+        _teamCount = total;
+        _activeStream = (await Streams.GetActiveAsync()).FirstOrDefault();
+
+        if (_user is not null)
+        {
+            _rewards = await Rewards.GetChainForUserAsync(_user.Id);
+            _nextReward = _rewards.FirstOrDefault(r => r.State == RewardUiState.Locked);
+        }
+
+        if (_featured is not null)
+        {
+            var (matches, _) = await LoadMatchesForDays(_featured.Id);
+            var start = _featured.StartDate.Date;
+            var end = _featured.EndDate.Date;
+            var totalDays = Math.Max(1, (end - start).Days + 1);
+            for (var i = 0; i < totalDays; i++)
+            {
+                var date = start.AddDays(i);
+                _days.Add(new DayInfo
+                {
+                    Number = i + 1,
+                    Date = date,
+                    MatchCount = matches.Count(m => m.ScheduledAt is not null && m.ScheduledAt.Value.Date == date)
+                });
+            }
+        }
+
+        _loading = false;
+    }
+
+    private async Task<(List<Match> Matches, int Total)> LoadMatchesForDays(int tournamentId)
+    {
+        // Small helper kept local to the page: the bracket view loads matches separately.
+        var board = await Predictions.GetBoardAsync(tournamentId, null);
+        return (board.Matches, board.Matches.Count);
+    }
+
+    [Inject] private PredictionService Predictions { get; set; } = default!;
+
+    private sealed class DayInfo
+    {
+        public int Number { get; init; }
+        public DateTime Date { get; init; }
+        public int MatchCount { get; init; }
+    }
+}

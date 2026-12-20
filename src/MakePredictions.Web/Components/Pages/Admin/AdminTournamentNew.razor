@@ -1,0 +1,125 @@
+@page "/admin/tournaments/new"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject TournamentService Tournaments
+@inject NavigationManager Nav
+
+<PageTitle>@L["admin.newTournament"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <a class="back-link" href="/admin/tournaments">← @L["admin.tournaments.title"]</a>
+        <span class="eyebrow">@L["nav.admin"] / @L["admin.tournaments"]</span>
+        <h1>@L["admin.newTournament"]</h1>
+        <p>@L["admin.tournaments.publishHint"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    <div class="panel form-panel">
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="form-grid">
+            <div class="form-stack">
+                <label class="field">
+                    <span>@L["common.title"] *</span>
+                    <input @bind="_title" maxlength="120" required />
+                </label>
+                <label class="field">
+                    <span>@L["common.description"]</span>
+                    <textarea @bind="_description" rows="4"></textarea>
+                </label>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.tournaments.startDate"] *</span>
+                        <InputDate @bind-Value="_startDate" Type="InputDateType.DateTimeLocal" />
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.tournaments.endDate"] *</span>
+                        <InputDate @bind-Value="_endDate" Type="InputDateType.DateTimeLocal" />
+                    </label>
+                </div>
+            </div>
+            <div class="form-stack">
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.tournaments.stage"]</span>
+                        <select value="SingleStage" disabled>
+                            <option value="SingleStage">@L["common.singleStage"]</option>
+                        </select>
+                        <small>@L["admin.tournaments.twoStageTodo"]</small>
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.tournaments.format"]</span>
+                        <select @bind="_format">
+                            <option value="@TournamentFormat.SingleElimination">@L["common.singleElimination"]</option>
+                            <option value="@TournamentFormat.DoubleElimination">@L["common.doubleElimination"]</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.tournaments.teamCount"]</span>
+                        <input type="number" min="2" max="64" @bind="_teamCount" />
+                        <small>@L["admin.tournaments.teamCountHint"]</small>
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.tournaments.defaultPoints"]</span>
+                        <input type="number" min="0" @bind="_points" />
+                    </label>
+                </div>
+                <div class="hint-box">
+                    <strong>@L["bracket.noBracket"]</strong>
+                    <p>@L["admin.tournaments.publishHint"]</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary btn-lg" disabled="@_saving" @onclick="SaveAsync">
+                @(_saving ? L["common.loading"] : L["common.create"])
+            </button>
+            <a class="btn btn-ghost" href="/admin/tournaments">@L["common.cancel"]</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private string _title = string.Empty;
+    private string _description = string.Empty;
+    private DateTime _startDate = DateTime.UtcNow.Date.AddDays(1).AddHours(18);
+    private DateTime _endDate = DateTime.UtcNow.Date.AddDays(3).AddHours(22);
+    private TournamentFormat _format = TournamentFormat.SingleElimination;
+    private int _teamCount = 8;
+    private int _points = 20;
+    private bool _saving;
+    private string? _error;
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var (ok, error, tournament) = await Tournaments.SaveAsync(
+                null, _title, _description, _startDate, _endDate,
+                StageType.SingleStage, _format, _teamCount, _points,
+                null, null, null, null);
+            if (!ok || tournament is null)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            Nav.NavigateTo($"/admin/tournaments/{tournament.Id}");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -1,0 +1,13 @@
+@page "/error"
+@inject LanguageService L
+
+<PageTitle>@L["common.error"] — Make Predictions</PageTitle>
+
+<section class="container page-section">
+    <div class="empty-state">
+        <div class="empty-icon">!</div>
+        <h1>@L["common.error"]</h1>
+        <p>@L["error.generic"]</p>
+        <a class="btn btn-primary" href="/">@L["common.returnHome"]</a>
+    </div>
+</section>

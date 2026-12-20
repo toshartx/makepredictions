@@ -1,0 +1,399 @@
+@page "/tournaments/{Id:int}/predict"
+@attribute [Authorize]
+@inject LanguageService L
+@inject TournamentService Tournaments
+@inject PredictionService Predictions
+@inject BracketProjectionService ProjectionService
+@inject PointsService Points
+@inject UserState Users
+@inject AppDbContext Db
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@L["predictions.title"] — @(_tournament?.Title ?? "")</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_tournament is null)
+{
+    <section class="container page-section">
+        <div class="empty-state">
+            <div class="empty-icon">404</div>
+            <h1>@L["error.tournamentNotFound"]</h1>
+            <a class="btn btn-primary" href="/tournaments">@L["nav.tournaments"]</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="page-hero page-hero-compact">
+        <div class="container">
+            <div class="predict-head">
+                <div>
+                    <a class="back-link" href="/tournaments/@_tournament.Id">← @_tournament.Title</a>
+                    <span class="eyebrow">@L["predictions.title"]</span>
+                    <h1>@L["predictions.title"]</h1>
+                    <p>@L["predictions.subtitle"]</p>
+                </div>
+                <div class="predict-rules">
+                    <div><span>@L["predictions.basePoints"]</span><strong>+@_basePoints @L["common.pts"]</strong></div>
+                    <div><span>@L["tournament.pointsCorrect"]</span><strong>+@_tournament.PointsForCorrectPrediction @L["common.pts"]</strong></div>
+                    <div><span>@L["common.balance"]</span><strong><span class="coin">◆</span> @(_user?.PointsBalance ?? 0)</strong></div>
+                </div>
+            </div>
+            <p class="predict-help">@L["predictions.confirmHelp"]</p>
+        </div>
+    </section>
+
+    <section class="container page-section predict-section">
+        @if (_message is not null)
+        {
+            <div class="alert alert-success">✓ @_message</div>
+        }
+        @if (_errorMessage is not null)
+        {
+            <div class="alert alert-error">@_errorMessage</div>
+        }
+
+        @if (_matches.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">⛨</div>
+                <h2>@L["tournament.noBracket"]</h2>
+                <p>@L["predictions.noMatches"]</p>
+            </div>
+        }
+        else
+        {
+            @foreach (var side in Sides)
+            {
+                var sideMatches = _matches.Where(m => m.BracketSide == side).ToList();
+                if (sideMatches.Count == 0) { continue; }
+                var rounds = sideMatches.Select(m => m.Round).Distinct().OrderBy(r => r).ToList();
+
+                <div class="predict-side">
+                    <div class="section-head compact">
+                        <div>
+                            <span class="eyebrow">@L["predictions.side"]</span>
+                            <h2>@SideTitle(side)</h2>
+                        </div>
+                    </div>
+                    @foreach (var round in rounds)
+                    {
+                        <div class="predict-round">
+                            <div class="predict-round-title">
+                                <span>@L["bracket.round"].Replace("{0}", round.ToString())</span>
+                                <span class="muted">@roundMatchesCount(side, round) @L["common.matches"]</span>
+                            </div>
+                            <div class="predict-cards">
+                                @foreach (var match in sideMatches.Where(m => m.Round == round).OrderBy(m => m.MatchNumber))
+                                {
+                                    var projected = _projection[match.Id];
+                                    var prediction = _predictions.GetValueOrDefault(match.Id);
+                                    var locked = prediction is not null && prediction.Status is PredictionStatus.Active or PredictionStatus.Scored;
+                                    var closed = IsClosed(match);
+                                    var selected = SelectedWinner(match.Id);
+                                    var correctPoints = BracketService.EffectivePoints(_tournament, match, _roundPoints);
+                                    var teamA = TeamOf(projected.TeamAId);
+                                    var teamB = TeamOf(projected.TeamBId);
+
+                                    <article class="predict-card @(locked ? "is-locked" : "") @(prediction?.Status == PredictionStatus.Reset ? "is-reset" : "")">
+                                        <header class="predict-card-head">
+                                            <div>
+                                                <strong>@L["bracket.match"].Replace("{0}", match.MatchNumber.ToString())</strong>
+                                                <span class="muted">@L["bracket.round"].Replace("{0}", round.ToString())</span>
+                                            </div>
+                                            <div class="predict-card-meta">
+                                                @if (match.ScheduledAt is not null)
+                                                {
+                                                    <span class="schedule-chip">@match.ScheduledAt.Value.ToLocalTime().ToString("dd.MM HH:mm")</span>
+                                                }
+                                                <span class="pts-tag">+@correctPoints @L["common.pts"]</span>
+                                            </div>
+                                        </header>
+
+                                        @if (prediction?.Status == PredictionStatus.Reset)
+                                        {
+                                            <div class="reset-note">↺ @L["predictions.resetNotice"]</div>
+                                        }
+
+                                        <div class="pick-options">
+                                            @TeamOption(match, projected.TeamAId, teamA, selected, locked, closed, projected.BothKnown)
+                                            <span class="pick-vs">VS</span>
+                                            @TeamOption(match, projected.TeamBId, teamB, selected, locked, closed, projected.BothKnown)
+                                        </div>
+
+                                        <footer class="predict-card-foot">
+                                            @if (prediction is not null && prediction.Status == PredictionStatus.Active)
+                                            {
+                                                <span class="state-tag state-locked">🔒 @L["predictions.locked"]</span>
+                                                <span class="muted">@L["predictions.baseAwarded"] +@prediction.BasePointsAwarded</span>
+                                            }
+                                            else if (prediction is not null && prediction.Status == PredictionStatus.Scored)
+                                            {
+                                                <span class="state-tag @(prediction.IsCorrect == true ? "state-correct" : "state-wrong")">
+                                                    @(prediction.IsCorrect == true ? "✓ " : "✕ ")@(prediction.IsCorrect == true ? L["bracket.correct"] : L["bracket.wrong"])
+                                                </span>
+                                                <span class="muted">
+                                                    @L["bracket.youPicked"]: @TeamOf(prediction.PredictedWinnerTeamId)?.Name
+                                                    @if (prediction.IsCorrect == true && prediction.CorrectPointsAwarded > 0)
+                                                    {
+                                                        <span> · +@prediction.CorrectPointsAwarded @L["common.pts"]</span>
+                                                    }
+                                                </span>
+                                            }
+                                            else if (_draft.ContainsKey(match.Id))
+                                            {
+                                                <span class="state-tag state-draft">◆ @L["predictions.totalSelected"]</span>
+                                                <span class="muted">
+                                                    @if (prediction?.BasePointsAwarded > 0 || (prediction is null && false))
+                                                    {
+                                                        @L["predictions.baseAwarded"]
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>+@_basePoints @L["common.pts"] @L["predictions.basePoints"].ToLowerInvariant()</span>
+                                                    }
+                                                </span>
+                                            }
+                                            else if (closed)
+                                            {
+                                                <span class="state-tag state-closed">@L["predictions.closed"]</span>
+                                            }
+                                            else if (prediction?.Status == PredictionStatus.Reset)
+                                            {
+                                                <span class="state-tag state-reset">@L["bracket.reset"]</span>
+                                                @if (prediction.BasePointsAwarded > 0)
+                                                {
+                                                    <span class="muted">@L["predictions.baseAwarded"]</span>
+                                                }
+                                            }
+                                            else if (prediction is not null)
+                                            {
+                                                <span class="muted">@L["predictions.alreadyPredicted"]</span>
+                                            }
+                                            else if (!projected.BothKnown)
+                                            {
+                                                <span class="muted">@L["predictions.tbd"]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="muted">@L["predictions.selectWinner"]</span>
+                                            }
+                                        </footer>
+                                    </article>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="confirm-bar">
+                <div>
+                    <strong>@L.Format("predictions.summary", _draft.Count)</strong>
+                    <span class="muted">@L["predictions.confirmHelp"]</span>
+                </div>
+                <div class="confirm-actions">
+                    <span class="confirm-points">+@(_draft.Count * _basePoints) @L["common.pts"]</span>
+                    <button class="btn btn-primary btn-lg" disabled="@(_saving || _draft.Count == 0)" @onclick="ConfirmAsync">
+                        @(_saving ? L["common.loading"] : L["predictions.confirm"])
+                    </button>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private static readonly BracketSide[] Sides = [BracketSide.Upper, BracketSide.Lower, BracketSide.GrandFinal];
+
+    private bool _loading = true;
+    private bool _saving;
+    private Tournament? _tournament;
+    private AppUser? _user;
+    private List<Match> _matches = [];
+    private Dictionary<int, ProjectedMatch> _projection = [];
+    private Dictionary<int, Prediction> _predictions = [];
+    private Dictionary<int, Team> _teams = [];
+    private Dictionary<int, int> _seeds = [];
+    private Dictionary<(BracketSide Side, int Round), int> _roundPoints = [];
+    private Dictionary<int, int> _draft = [];
+    private int _basePoints = 20;
+    private string? _message;
+    private string? _errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _user = await Users.GetAsync();
+        _tournament = await Tournaments.GetFullAsync(Id);
+        if (_tournament is null || _user is null) return;
+
+        var board = await Predictions.GetBoardAsync(Id, _user.Id, _draft);
+        _matches = board.Matches;
+        _projection = board.Projection;
+        _predictions = board.Predictions;
+        _teams = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
+        _seeds = _tournament.TournamentTeams.ToDictionary(t => t.TeamId, t => t.Seed);
+        _roundPoints = await Db.TournamentRoundSettings.AsNoTracking()
+            .Where(r => r.TournamentId == Id)
+            .ToDictionaryAsync(r => (r.BracketSide, r.Round), r => r.Points);
+        _basePoints = await Points.GetSettingAsync(PointKeys.BasePrediction, 20);
+    }
+
+    private Team? TeamOf(int? teamId) =>
+        teamId is int id && _teams.TryGetValue(id, out var team) ? team : null;
+
+    private string SideTitle(BracketSide side) => side switch
+    {
+        BracketSide.Upper => _matches.Any(m => m.BracketSide == BracketSide.Lower) ? L["common.upperBracket"] : L["tournament.bracket"],
+        BracketSide.Lower => L["common.lowerBracket"],
+        _ => L["common.grandFinal"]
+    };
+
+    private int roundMatchesCount(BracketSide side, int round) =>
+        _matches.Count(m => m.BracketSide == side && m.Round == round);
+
+    private bool IsClosed(Match match)
+    {
+        if (_tournament is null) return true;
+        if (_tournament.Status == TournamentStatus.Finished) return true;
+        if (match.Status is MatchStatus.Completed or MatchStatus.Cancelled) return true;
+        return match.ScheduledAt is DateTime scheduled && scheduled <= DateTime.UtcNow;
+    }
+
+    private int? SelectedWinner(int matchId)
+    {
+        if (_draft.TryGetValue(matchId, out var draftPick)) return draftPick;
+        if (_predictions.TryGetValue(matchId, out var prediction) &&
+            prediction.Status is PredictionStatus.Active or PredictionStatus.Scored)
+            return prediction.PredictedWinnerTeamId;
+        return null;
+    }
+
+    private void Pick(int matchId, int teamId)
+    {
+        if (_user is null) return;
+        if (_predictions.TryGetValue(matchId, out var existing) &&
+            existing.Status is PredictionStatus.Active or PredictionStatus.Scored)
+            return;
+        var match = _matches.FirstOrDefault(m => m.Id == matchId);
+        if (match is null || IsClosed(match)) return;
+
+        _draft[matchId] = teamId;
+        _errorMessage = null;
+        _message = null;
+
+        // Drop draft picks that became impossible after changing an upstream pick.
+        for (var i = 0; i < 12; i++)
+        {
+            var projection = BuildProjection();
+            var invalid = _draft
+                .Where(kv =>
+                {
+                    if (!projection.TryGetValue(kv.Key, out var p)) return true;
+                    return !p.BothKnown || (kv.Value != p.TeamAId && kv.Value != p.TeamBId);
+                })
+                .Select(kv => kv.Key)
+                .ToList();
+            if (invalid.Count == 0) break;
+            foreach (var id in invalid) _draft.Remove(id);
+        }
+
+        _projection = BuildProjection();
+    }
+
+    private Dictionary<int, ProjectedMatch> BuildProjection()
+    {
+        var picks = _predictions.Values
+            .Where(p => p.Status == PredictionStatus.Active)
+            .ToDictionary(p => p.MatchId, p => p.PredictedWinnerTeamId);
+        foreach (var (matchId, winnerId) in _draft)
+        {
+            if (!picks.ContainsKey(matchId))
+                picks[matchId] = winnerId;
+        }
+
+        return ProjectionService.Project(_matches, picks).ToDictionary(k => k.Key, v => v.Value);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_user is null || _saving) return;
+        if (_draft.Count == 0)
+        {
+            _errorMessage = L["predictions.noneSelected"];
+            return;
+        }
+
+        _saving = true;
+        _message = null;
+        _errorMessage = null;
+        try
+        {
+            var result = await Predictions.SavePredictionsAsync(_user.Id, Id, _draft);
+            if (!result.Ok)
+            {
+                _errorMessage = L[result.Error ?? "error.unknown"];
+                return;
+            }
+
+            _draft.Clear();
+            await LoadAsync();
+            Users.Invalidate();
+            _message = L.Format("predictions.saved", result.Awarded);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private RenderFragment TeamOption(
+        Match match, int? teamId, Team? team, int? selected, bool locked, bool closed, bool bothKnown) => __builder =>
+    {
+        var isSelected = teamId is not null && selected == teamId;
+        var disabled = locked || closed || !bothKnown || team is null;
+        var canClick = !disabled;
+
+        if (team is not null && bothKnown)
+        {
+            <button type="button"
+                    class="pick-option @(isSelected ? "is-selected" : "") @(disabled ? "is-disabled" : "")"
+                    disabled="@disabled"
+                    @onclick="() => { if (canClick) Pick(match.Id, team.Id); }">
+                <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-sm" />
+                <span class="pick-option-info">
+                    <strong>@team.Name</strong>
+                    <span>@team.Tag @if (_seeds.TryGetValue(team.Id, out var seed)) { <text>· #@seed</text> }</span>
+                </span>
+                <span class="pick-check">
+                    @if (isSelected)
+                    {
+                        @(locked ? "🔒" : "✓")
+                    }
+                </span>
+            </button>
+        }
+        else
+        {
+            <div class="pick-option is-tbd">
+                <span class="team-logo team-logo-sm team-logo-fallback">?</span>
+                <span class="pick-option-info">
+                    <strong>@L["bracket.tbd"]</strong>
+                    <span>@L["predictions.tbd"]</span>
+                </span>
+            </div>
+        }
+    };
+}

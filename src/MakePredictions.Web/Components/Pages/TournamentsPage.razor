@@ -1,0 +1,63 @@
+@page "/tournaments"
+@inject LanguageService L
+@inject TournamentService Tournaments
+
+<PageTitle>@L["tournaments.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact">
+    <div class="container">
+        <span class="eyebrow">@L["nav.tournaments"]</span>
+        <h1>@L["tournaments.title"]</h1>
+        <p>@L["tournaments.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">⚔</div>
+            <h2>@L["tournaments.empty"]</h2>
+            <p>@L["tournaments.subtitle"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="tournament-grid">
+            @foreach (var t in _items)
+            {
+                var formatKey = t.Format == TournamentFormat.SingleElimination ? "singleElimination" : "doubleElimination";
+                var statusKey = t.Status.ToString().ToLowerInvariant();
+                <a class="tournament-card" href="/tournaments/@t.Id">
+                    <div class="tournament-card-top">
+                        <span class="status-badge status-@statusKey">@L[$"common.{statusKey}"]</span>
+                        <span class="format-chip">@L[$"common.{formatKey}"]</span>
+                    </div>
+                    <h2>@t.Title</h2>
+                    <p>@t.Description</p>
+                    <div class="tournament-card-meta">
+                        <span>📅 @t.StartDate.ToString("dd.MM.yyyy") — @t.EndDate.ToString("dd.MM.yyyy")</span>
+                        <span>⛨ @t.TeamCount @L["common.teams"]</span>
+                        <span>◆ @t.PointsForCorrectPrediction @L["common.pts"] / @L["common.winner"]</span>
+                    </div>
+                    <span class="tournament-card-link">@L["common.tournament"] →</span>
+                </a>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private bool _loading = true;
+    private List<Tournament> _items = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _items = await Tournaments.GetAllAsync();
+        _loading = false;
+    }
+}

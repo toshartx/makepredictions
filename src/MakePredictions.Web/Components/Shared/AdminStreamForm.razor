@@ -1,0 +1,171 @@
+@inject LanguageService L
+@inject StreamService Streams
+@inject TournamentService Tournaments
+@inject NavigationManager Nav
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else
+{
+    <div class="panel form-panel">
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="form-grid">
+            <div class="form-stack">
+                <label class="field">
+                    <span>@L["common.title"] *</span>
+                    <input @bind="_title" maxlength="120" required placeholder="Steel Cup 2026 — Day 1" />
+                </label>
+                <label class="field">
+                    <span>@L["admin.streams.embed"] *</span>
+                    <input @bind="_embedUrl" type="url" required placeholder="https://www.youtube.com/embed/..." />
+                    <small>@L["admin.streams.embedHint"]</small>
+                </label>
+                <label class="field">
+                    <span>@L["stream.tournament"]</span>
+                    <select @bind="_tournamentId">
+                        <option value="">@L["common.none"]</option>
+                        @foreach (var t in _tournaments)
+                        {
+                            <option value="@t.Id">@t.Title</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">
+                    <span>@L["admin.streams.pointsOverride"]</span>
+                    <input type="number" min="0" @bind="_pointsForView" placeholder="10" />
+                </label>
+                <label class="check-field">
+                    <input type="checkbox" @bind="_isActive" />
+                    <span>@L["admin.streams.active"]</span>
+                </label>
+            </div>
+
+            <div class="form-stack">
+                <h3>@L["stream.schedule"]</h3>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.streams.quizSchedule"] (min)</span>
+                        <input type="number" min="0" @bind="_quizMin" />
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.streams.quizSchedule"] (max)</span>
+                        <input type="number" min="0" @bind="_quizMax" />
+                    </label>
+                </div>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.streams.buttonSchedule"] (min)</span>
+                        <input type="number" min="0" @bind="_buttonMin" />
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.streams.buttonSchedule"] (max)</span>
+                        <input type="number" min="0" @bind="_buttonMax" />
+                    </label>
+                </div>
+                <div class="field-row">
+                    <label class="field">
+                        <span>@L["admin.streams.sessionHours"] (min)</span>
+                        <input type="number" min="1" @bind="_hoursMin" />
+                    </label>
+                    <label class="field">
+                        <span>@L["admin.streams.sessionHours"] (max)</span>
+                        <input type="number" min="1" @bind="_hoursMax" />
+                    </label>
+                </div>
+                <label class="field">
+                    <span>@L["admin.streams.duration"]</span>
+                    <input type="number" min="1" @bind="_durationSeconds" />
+                </label>
+                <div class="hint-box">@L["stream.sidebarHint"]</div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary btn-lg" disabled="@_saving" @onclick="SaveAsync">
+                @(_saving ? L["common.loading"] : L["common.save"])
+            </button>
+            <a class="btn btn-ghost" href="/admin/streams">@L["common.cancel"]</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? StreamId { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private string _title = string.Empty;
+    private string _embedUrl = "https://www.youtube.com/embed/aqz-KE-bpKQ";
+    private int? _tournamentId;
+    private bool _isActive = true;
+    private int? _pointsForView;
+    private int _quizMin = 3;
+    private int _quizMax = 5;
+    private int _buttonMin = 1;
+    private int _buttonMax = 3;
+    private int _hoursMin = 2;
+    private int _hoursMax = 3;
+    private int _durationSeconds = 60;
+    private List<Tournament> _tournaments = [];
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _tournaments = await Tournaments.GetAllAsync();
+        if (StreamId is int id)
+        {
+            var stream = await Streams.GetAsync(id);
+            if (stream is not null)
+            {
+                _title = stream.Title;
+                _embedUrl = stream.EmbedUrl;
+                _tournamentId = stream.TournamentId;
+                _isActive = stream.IsActive;
+                _pointsForView = stream.PointsForView;
+                _quizMin = stream.QuizCountMin;
+                _quizMax = stream.QuizCountMax;
+                _buttonMin = stream.ButtonCountMin;
+                _buttonMax = stream.ButtonCountMax;
+                _hoursMin = stream.SessionHoursMin;
+                _hoursMax = stream.SessionHoursMax;
+                _durationSeconds = stream.InteractionDurationSeconds;
+            }
+            else
+            {
+                _error = L["error.streamNotFound"];
+            }
+        }
+        _loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var (ok, error, _) = await Streams.SaveAsync(
+                StreamId, _title, _embedUrl, _tournamentId, _isActive, _pointsForView,
+                _quizMin, _quizMax, _buttonMin, _buttonMax, _hoursMin, _hoursMax, _durationSeconds);
+            if (!ok)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            Nav.NavigateTo("/admin/streams?saved=1");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

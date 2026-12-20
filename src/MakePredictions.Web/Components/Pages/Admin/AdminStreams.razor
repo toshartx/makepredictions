@@ -1,0 +1,112 @@
+@page "/admin/streams"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject StreamService Streams
+@inject IJSRuntime JS
+
+<PageTitle>@L["admin.streams.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container admin-hero-row">
+        <div>
+            <a class="back-link" href="/admin">← @L["admin.title"]</a>
+            <span class="eyebrow">@L["nav.admin"] / @L["admin.streams"]</span>
+            <h1>@L["admin.streams.title"]</h1>
+            <p>@L["admin.streams.subtitle"]</p>
+        </div>
+        <a class="btn btn-primary" href="/admin/streams/new">+ @L["admin.newStream"]</a>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_streams.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">▶</div>
+            <h2>@L["admin.streams.empty"]</h2>
+            <a class="btn btn-primary" href="/admin/streams/new">+ @L["admin.newStream"]</a>
+        </div>
+    }
+    else
+    {
+        <div class="admin-reward-list">
+            @foreach (var stream in _streams)
+            {
+                <article class="admin-stream-row">
+                    <div class="admin-reward-main">
+                        <div class="admin-team-title">
+                            <h3>@stream.Title</h3>
+                            @if (stream.IsActive)
+                            {
+                                <span class="live-badge"><span class="live-dot"></span>@L["stream.live"]</span>
+                            }
+                            else
+                            {
+                                <span class="status-badge status-cancelled">@L["stream.offline"]</span>
+                            }
+                        </div>
+                        <p class="muted">@stream.EmbedUrl</p>
+                        <p class="muted">
+                            @if (stream.Tournament is not null)
+                            {
+                                <span>@stream.Tournament.Title · </span>
+                            }
+                            <span>@L.Format("stream.scheduleValue", stream.QuizCountMin, stream.QuizCountMax, stream.ButtonCountMin, stream.ButtonCountMax, stream.SessionHoursMin, stream.SessionHoursMax, stream.InteractionDurationSeconds)</span>
+                        </p>
+                    </div>
+                    <div class="admin-team-actions">
+                        <a class="btn btn-ghost btn-sm" href="/streams/@stream.Id" target="_blank">↗</a>
+                        <a class="btn btn-soft btn-sm" href="/admin/streams/@stream.Id/edit">@L["common.edit"]</a>
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(stream)">@L["common.delete"]</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private bool _loading = true;
+    private List<Stream> _streams = [];
+    private string? _message;
+    private string? _error;
+
+    [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Saved == "1") _message = L["admin.streams.saved"];
+        _streams = await Streams.GetAllAsync();
+        _loading = false;
+    }
+
+    private async Task DeleteAsync(Stream stream)
+    {
+        _message = null;
+        _error = null;
+        var confirmed = await JS.InvokeAsync<bool>("app.confirm", L.Format("admin.streams.deleteConfirm", stream.Title));
+        if (!confirmed) return;
+        var (ok, error) = await Streams.DeleteAsync(stream.Id);
+        if (!ok)
+        {
+            _error = L[error ?? "error.unknown"];
+            return;
+        }
+
+        _streams = await Streams.GetAllAsync();
+        _message = L["admin.streams.saved"];
+    }
+}

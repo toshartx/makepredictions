@@ -1,0 +1,300 @@
+@page "/profile"
+@attribute [Authorize]
+@inject LanguageService L
+@inject UserState Users
+@inject AuthService Auth
+@inject RewardService Rewards
+
+<PageTitle>@L["profile.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact">
+    <div class="container">
+        <span class="eyebrow">@L["nav.profile"]</span>
+        <h1>@L["profile.title"]</h1>
+        <p>@L["profile.subtitle"]</p>
+    </div>
+</section>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_user is not null)
+{
+    <section class="container page-section">
+        @if (_message is not null)
+        {
+            <div class="alert alert-success">✓ @_message</div>
+        }
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="profile-grid">
+            <div class="panel profile-card">
+                <div class="profile-card-head">
+                    <span class="user-avatar user-avatar-lg">@Initials(_user.Nickname)</span>
+                    <div>
+                        <h2>@_user.Nickname</h2>
+                        <span class="muted">@_user.Username · @L[$"common.role.{_user.Role.ToString().ToLowerInvariant()}"]</span>
+                    </div>
+                </div>
+                <dl class="profile-facts">
+                    <div><dt>@L["profile.username"]</dt><dd>@_user.Username</dd></div>
+                    <div><dt>@L["common.role"]</dt><dd><span class="role-chip role-@_user.Role.ToString().ToLowerInvariant()">@L[$"common.role.{_user.Role.ToString().ToLowerInvariant()}"]</span></dd></div>
+                    <div><dt>@L["profile.balance"]</dt><dd><span class="coin">◆</span> @_user.PointsBalance</dd></div>
+                    <div><dt>@L["profile.joined"]</dt><dd>@_user.CreatedAt.ToString("dd.MM.yyyy")</dd></div>
+                    <div><dt>@L["profile.language"]</dt><dd>@(L.Culture == "en" ? "English" : "Русский")</dd></div>
+                </dl>
+                @if (_user.Role == UserRole.Admin)
+                {
+                    <p class="hint-box">@L["profile.adminHint"]</p>
+                }
+
+                <form class="form-stack" @onsubmit="SaveNicknameAsync" @onsubmit:preventDefault>
+                    <label class="field">
+                        <span>@L["profile.nickname"]</span>
+                        <input @bind="_nickname" maxlength="32" minlength="2" required />
+                    </label>
+                    <button class="btn btn-primary" type="submit">@L["profile.save"]</button>
+                </form>
+            </div>
+
+            <div class="panel rewards-panel">
+                <div class="section-head compact">
+                    <div>
+                        <span class="eyebrow">@L["rewards.chain"]</span>
+                        <h2>@L["rewards.title"]</h2>
+                        <p>@L["rewards.subtitle"]</p>
+                    </div>
+                    <span class="points-pill"><span class="coin">◆</span> @_user.PointsBalance</span>
+                </div>
+
+                @if (_chain.Count == 0)
+                {
+                    <div class="empty-state small"><p>@L["rewards.noRewards"]</p></div>
+                }
+                else
+                {
+                    <div class="progress-block">
+                        <div class="progress-labels">
+                            <span>@L["rewards.progress"]</span>
+                            <span>@_user.PointsBalance / @_maxRequired @L["common.pts"]</span>
+                        </div>
+                        <div class="progress-bar progress-bar-lg">
+                            <span style="width:@ProgressPercent%"></span>
+                        </div>
+                    </div>
+
+                    <div class="reward-chain">
+                        @foreach (var item in _chain)
+                        {
+                            var stateClass = item.State.ToString().ToLowerInvariant();
+                            <article class="reward-card reward-@stateClass">
+                                <div class="reward-image">
+                                    @if (!string.IsNullOrWhiteSpace(item.Reward.ImageUrl))
+                                    {
+                                        <img src="@item.Reward.ImageUrl" alt="@item.Reward.Title" loading="lazy" />
+                                    }
+                                    else
+                                    {
+                                        <span class="reward-placeholder">★</span>
+                                    }
+                                    <span class="reward-state-icon">
+                                        @StateIcon(item.State)
+                                    </span>
+                                </div>
+                                <div class="reward-body">
+                                    <h3>@item.Reward.Title</h3>
+                                    <div class="reward-meta">
+                                        <span>@L["rewards.required"]: <strong>@item.Reward.RequiredPoints</strong></span>
+                                        <span>@L["rewards.quantity"]: <strong>×@item.Reward.Quantity</strong></span>
+                                    </div>
+                                    <div class="reward-footer">
+                                        <span class="state-tag state-@StateTagClass(item.State)">@StateLabel(item.State)</span>
+                                        @if (item.State == RewardUiState.Available)
+                                        {
+                                            <button class="btn btn-primary btn-sm" disabled="@_busyRewardId.HasValue" @onclick="() => RequestRewardAsync(item.Reward.Id)">
+                                                @(_busyRewardId == item.Reward.Id ? L["common.loading"] : L["rewards.request"])
+                                            </button>
+                                        }
+                                        else if (item.State == RewardUiState.Requested)
+                                        {
+                                            <span class="muted">@L["rewards.oneTime"]</span>
+                                        }
+                                        else if (item.State == RewardUiState.Issued)
+                                        {
+                                            <span class="muted">@(item.Request?.IssuedAt?.ToString("dd.MM.yyyy"))</span>
+                                        }
+                                    </div>
+                                </div>
+                            </article>
+                        }
+                    </div>
+
+                    <div class="hint-box">@L["rewards.subtitle"]</div>
+                }
+            </div>
+        </div>
+
+        <div class="panel requests-panel">
+            <div class="section-head compact">
+                <div>
+                    <h2>@L["profile.myRequests"]</h2>
+                    <p>@L["profile.noRequests"]</p>
+                </div>
+                <a class="btn btn-ghost btn-sm" href="/points">@L["points.history"] →</a>
+            </div>
+            @if (_myRequests.Count == 0)
+            {
+                <div class="empty-state small"><p>@L["profile.noRequests"]</p></div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>@L["admin.requests.reward"]</th>
+                                <th class="num">@L["admin.requests.qty"]</th>
+                                <th>@L["admin.requests.requestedAt"]</th>
+                                <th>@L["common.status"]</th>
+                                <th>@L["admin.requests.issuedAt"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var req in _myRequests)
+                            {
+                                <tr>
+                                    <td><strong>@req.Reward.Title</strong></td>
+                                    <td class="num">×@req.Reward.Quantity</td>
+                                    <td class="nowrap">@req.RequestedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                    <td><span class="state-tag state-@req.Status.ToString().ToLowerInvariant()">@L[$"common.{req.Status.ToString().ToLowerInvariant()}"]</span></td>
+                                    <td class="nowrap">@(req.IssuedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private bool _loading = true;
+    private AppUser? _user;
+    private string _nickname = string.Empty;
+    private List<RewardChainItem> _chain = [];
+    private List<RewardRequest> _myRequests = [];
+    private int _maxRequired = 1;
+    private string? _message;
+    private string? _error;
+    private int? _busyRewardId;
+
+    private int ProgressPercent => _maxRequired <= 0 ? 0 : Math.Clamp((int)Math.Round((_user?.PointsBalance ?? 0) * 100.0 / _maxRequired), 0, 100);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _user = await Users.GetAsync();
+        if (_user is null) return;
+        _nickname = _user.Nickname;
+        _chain = await Rewards.GetChainForUserAsync(_user.Id);
+        _myRequests = _chain.Where(c => c.Request is not null).Select(c => c.Request!).OrderByDescending(r => r.RequestedAt).ToList();
+        _maxRequired = _chain.Count == 0 ? 1 : Math.Max(1, _chain.Max(c => c.Reward.RequiredPoints));
+    }
+
+    private async Task SaveNicknameAsync()
+    {
+        _message = null;
+        _error = null;
+        if (_user is null) return;
+        var value = _nickname.Trim();
+        if (value.Length is < 2 or > 32)
+        {
+            _error = L["validation.nickname"];
+            return;
+        }
+
+        try
+        {
+            await Auth.UpdateNicknameAsync(_user.Id, value);
+            Users.Invalidate();
+            await LoadAsync();
+            _message = L["profile.saved"];
+        }
+        catch (ArgumentException)
+        {
+            _error = L["validation.nickname"];
+        }
+    }
+
+    private async Task RequestRewardAsync(int rewardId)
+    {
+        if (_user is null) return;
+        _message = null;
+        _error = null;
+        _busyRewardId = rewardId;
+        try
+        {
+            var (ok, error) = await Rewards.RequestRewardAsync(_user.Id, rewardId);
+            if (!ok)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            await LoadAsync();
+            _message = L["rewards.requestedToast"];
+        }
+        finally
+        {
+            _busyRewardId = null;
+        }
+    }
+
+    private static string Initials(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "?";
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0].Length > 1 ? parts[0][..2].ToUpperInvariant() : parts[0].ToUpperInvariant();
+        return string.Concat(parts[0][0], parts[1][0]).ToUpperInvariant();
+    }
+
+    private string StateLabel(RewardUiState state) => state switch
+    {
+        RewardUiState.Locked => L["rewards.locked"],
+        RewardUiState.Available => L["rewards.available"],
+        RewardUiState.Requested => L["rewards.requested"],
+        RewardUiState.Issued => L["rewards.issued"],
+        RewardUiState.Rejected => L["rewards.rejected"],
+        _ => state.ToString()
+    };
+
+    private static string StateTagClass(RewardUiState state) => state switch
+    {
+        RewardUiState.Locked => "locked",
+        RewardUiState.Available => "available",
+        RewardUiState.Requested => "requested",
+        RewardUiState.Issued => "issued",
+        RewardUiState.Rejected => "rejected",
+        _ => "locked"
+    };
+
+    private static string StateIcon(RewardUiState state) => state switch
+    {
+        RewardUiState.Locked => "🔒",
+        RewardUiState.Available => "★",
+        RewardUiState.Requested => "…",
+        RewardUiState.Issued => "✓",
+        RewardUiState.Rejected => "✕",
+        _ => ""
+    };
+}

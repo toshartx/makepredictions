@@ -1,0 +1,122 @@
+@page "/admin/point-settings"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject PointsService Points
+
+<PageTitle>@L["admin.points.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <span class="eyebrow">@L["nav.admin"] / @L["admin.pointSettings"]</span>
+        <h1>@L["admin.points.title"]</h1>
+        <p>@L["admin.points.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="panel form-panel">
+        <div class="hint-box">@L["admin.points.hint"]</div>
+        <div class="settings-list">
+            @foreach (var row in _rows)
+            {
+                <div class="setting-row">
+                    <div>
+                        <strong>@Label(row.Key)</strong>
+                        <p class="muted">@Description(row.Key)</p>
+                        <code class="key-code">@row.Key</code>
+                    </div>
+                    <div class="setting-input">
+                        <input type="number" min="0" @bind="row.Value" />
+                        <span>@L["common.pts"]</span>
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="form-actions">
+            <button class="btn btn-primary btn-lg" disabled="@_saving" @onclick="SaveAsync">
+                @(_saving ? L["common.loading"] : L["common.save"])
+            </button>
+            <a class="btn btn-ghost" href="/admin/transactions">@L["admin.points.history"] →</a>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<SettingRow> _rows = [];
+    private bool _saving;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Points.GetAllSettingsAsync();
+        foreach (var (key, defaultValue, _, _) in PointKeys.Defaults)
+        {
+            _rows.Add(new SettingRow
+            {
+                Key = key,
+                Value = settings.TryGetValue(key, out var value) ? value : defaultValue
+            });
+        }
+    }
+
+    private string Label(string key) => key switch
+    {
+        PointKeys.BasePrediction => L["points.base"],
+        PointKeys.StreamView => L["points.stream"],
+        PointKeys.QuizCorrect => L["points.quiz"],
+        PointKeys.StreamButton => L["points.button"],
+        _ => key
+    };
+
+    private string Description(string key) => key switch
+    {
+        PointKeys.BasePrediction => L["predictions.basePoints"],
+        PointKeys.StreamView => L["stream.pointsAwarded"].Replace("{0}", L["common.pts"]),
+        PointKeys.QuizCorrect => L["stream.quizSoon"],
+        PointKeys.StreamButton => L["stream.buttonSoon"],
+        _ => string.Empty
+    };
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _message = null;
+        _error = null;
+        try
+        {
+            if (_rows.Any(r => r.Value < 0))
+            {
+                _error = L["validation.points"];
+                return;
+            }
+
+            await Points.SaveSettingsAsync(_rows.ToDictionary(r => r.Key, r => r.Value));
+            _message = L["admin.points.saved"];
+        }
+        catch (InvalidOperationException ex) when (Strings.All.ContainsKey(ex.Message))
+        {
+            _error = L[ex.Message];
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private sealed class SettingRow
+    {
+        public string Key { get; init; } = string.Empty;
+        public int Value { get; set; }
+    }
+}

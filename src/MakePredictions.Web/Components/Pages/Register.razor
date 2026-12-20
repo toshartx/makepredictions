@@ -1,0 +1,69 @@
+@page "/register"
+@inject LanguageService L
+
+<PageTitle>@L["auth.register.title"] — Make Predictions</PageTitle>
+
+<section class="auth-section">
+    <div class="container auth-layout">
+        <div class="auth-promo">
+            <span class="eyebrow">Make Predictions</span>
+            <h1>@L["auth.register.title"]</h1>
+            <p>@L["auth.register.subtitle"]</p>
+            <ul class="auth-benefits">
+                <li><span>◆</span> @L["home.hero.subtitle"]</li>
+                <li><span>◆</span> @L["rewards.subtitle"]</li>
+                <li><span>◆</span> @L["stream.sidebarHint"]</li>
+            </ul>
+            <div class="auth-demo">
+                <strong>Demo</strong>
+                <code>player / player123</code>
+                <code>admin / admin123</code>
+            </div>
+        </div>
+
+        <div class="auth-card">
+            <h2>@L["auth.register.title"]</h2>
+            <p class="muted">@L["auth.register.subtitle"]</p>
+
+            @if (_errorKey is not null)
+            {
+                <div class="alert alert-error">@L[_errorKey]</div>
+            }
+
+            <form method="post" action="/auth/register" data-enhance="false" class="form-stack">
+                <AntiforgeryToken />
+                <label class="field">
+                    <span>@L["common.username"]</span>
+                    <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_-]{3,32}" />
+                    <small>@L["auth.register.usernameHint"]</small>
+                </label>
+                <label class="field">
+                    <span>@L["common.nickname"]</span>
+                    <input name="nickname" required minlength="2" maxlength="32" />
+                    <small>@L["auth.register.nicknameHint"]</small>
+                </label>
+                <label class="field">
+                    <span>@L["common.email"] <em>@L["common.optional"]</em></span>
+                    <input type="email" name="email" autocomplete="email" />
+                </label>
+                <label class="field">
+                    <span>@L["common.password"]</span>
+                    <input type="password" name="password" autocomplete="new-password" required minlength="6" />
+                    <small>@L["auth.register.passwordHint"]</small>
+                </label>
+                <button class="btn btn-primary btn-block btn-lg" type="submit">@L["auth.register.submit"]</button>
+            </form>
+
+            <div class="auth-alt">
+                @L["auth.register.haveAccount"] <a href="/login">@L["auth.register.loginLink"]</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+
+    private string? _errorKey =>
+        !string.IsNullOrWhiteSpace(Error) && Strings.All.ContainsKey(Error) ? Error : null;
+}

@@ -1,0 +1,57 @@
+@inject LanguageService L
+
+@if (Matches.Count == 0)
+{
+    <div class="empty-state small">
+        <p>@L["tournament.noBracket"]</p>
+    </div>
+}
+else
+{
+    <div class="bracket">
+        @foreach (var side in Sides)
+        {
+            var sideMatches = Matches.Where(m => m.BracketSide == side).ToList();
+            if (sideMatches.Count == 0) { continue; }
+            var rounds = sideMatches.Select(m => m.Round).Distinct().OrderBy(r => r).ToList();
+
+            <section class="bracket-section">
+                <div class="bracket-section-head">
+                    <h3>@SideTitle(side)</h3>
+                    <span class="bracket-count">@sideMatches.Count @L["common.matches"]</span>
+                </div>
+                <div class="bracket-rounds" style="--rounds:@rounds.Count">
+                    @foreach (var round in rounds)
+                    {
+                        <div class="bracket-round">
+                            <div class="bracket-round-title">@L["bracket.round"].Replace("{0}", round.ToString())</div>
+                            <div class="bracket-round-matches">
+                                @foreach (var match in sideMatches.Where(m => m.Round == round).OrderBy(m => m.MatchNumber))
+                                {
+                                    <AdminMatchCard Match="match" Teams="Teams" Seeds="Seeds" Editable="Editable" OnSaved="OnSaved" />
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<Match> Matches { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<int, Team> Teams { get; set; } = new Dictionary<int, Team>();
+    [Parameter] public IReadOnlyDictionary<int, int> Seeds { get; set; } = new Dictionary<int, int>();
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private static readonly BracketSide[] Sides = [BracketSide.Upper, BracketSide.Lower, BracketSide.GrandFinal];
+
+    private string SideTitle(BracketSide side) => side switch
+    {
+        BracketSide.Upper => Matches.Any(m => m.BracketSide == BracketSide.Lower) ? L["bracket.upper"] : L["tournament.bracket"],
+        BracketSide.Lower => L["bracket.lower"],
+        _ => L["bracket.grandFinal"]
+    };
+}

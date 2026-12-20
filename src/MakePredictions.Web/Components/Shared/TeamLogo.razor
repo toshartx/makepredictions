@@ -1,0 +1,15 @@
+@if (!string.IsNullOrWhiteSpace(LogoUrl))
+{
+    <img class="team-logo @SizeClass" src="@LogoUrl" alt="@Name" loading="lazy" />
+}
+else
+{
+    <span class="team-logo team-logo-fallback @SizeClass">@Tag</span>
+}
+
+@code {
+    [Parameter] public string? LogoUrl { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Tag { get; set; }
+    [Parameter] public string SizeClass { get; set; } = "";
+}

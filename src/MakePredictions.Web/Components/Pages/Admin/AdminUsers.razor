@@ -1,0 +1,143 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject AdminService Admin
+@inject UserState Users
+
+<PageTitle>@L["admin.users.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <a class="back-link" href="/admin">← @L["admin.title"]</a>
+        <span class="eyebrow">@L["nav.admin"] / @L["admin.users"]</span>
+        <h1>@L["admin.users.title"]</h1>
+        <p>@L["admin.users.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="toolbar">
+        <form class="search-box" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <span class="search-icon">⌕</span>
+            <input type="search" @bind="_search" placeholder="@L["admin.users.search"]" aria-label="@L["common.search"]" />
+        </form>
+        <button class="btn btn-ghost" @onclick="SearchAsync">@L["common.search"]</button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state small"><p>@L["admin.users.empty"]</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>@L["common.id"]</th>
+                        <th>@L["common.username"]</th>
+                        <th>@L["common.nickname"]</th>
+                        <th>@L["common.role"]</th>
+                        <th class="num">@L["points.balance"]</th>
+                        <th>@L["common.actions"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in _items)
+                    {
+                        var userLocal = user;
+                        var isSelf = _currentId == user.Id;
+                        <tr>
+                            <td>#@user.Id</td>
+                            <td><strong>@user.Username</strong></td>
+                            <td>@user.Nickname</td>
+                            <td>
+                                <span class="role-chip role-@user.Role.ToString().ToLowerInvariant()">
+                                    @L[$"common.role.{user.Role.ToString().ToLowerInvariant()}"]
+                                </span>
+                                @if (isSelf)
+                                {
+                                    <small class="muted">(@L["admin.users.self"])</small>
+                                }
+                            </td>
+                            <td class="num">@user.PointsBalance</td>
+                            <td>
+                                @if (user.Role == UserRole.Player)
+                                {
+                                    <button class="btn btn-primary btn-sm" @onclick="() => SetRoleAsync(userLocal, UserRole.Admin)">@L["admin.users.makeAdmin"]</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-ghost btn-sm" disabled="@isSelf" @onclick="() => SetRoleAsync(userLocal, UserRole.Player)">@L["admin.users.removeAdmin"]</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+
+    private bool _loading = true;
+    private string _search = string.Empty;
+    private string _applied= string.Empty;
+    private List<AppUser> _items = [];
+    private int? _currentId;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _search = Query ?? string.Empty;
+        _applied = _search;
+        var current = await Users.GetAsync();
+        _currentId = current?.Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _items = await Admin.SearchUsersAsync(_applied);
+        _loading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _applied = _search;
+        await LoadAsync();
+    }
+
+    private async Task SetRoleAsync(AppUser user, UserRole role)
+    {
+        _message = null;
+        _error = null;
+        if (_currentId is null) return;
+        var (ok, error) = await Admin.SetRoleAsync(user.Id, role, _currentId.Value);
+        if (!ok)
+        {
+            _error = L[error ?? "error.unknown"];
+            return;
+        }
+
+        await LoadAsync();
+        _message = L["admin.users.updated"];
+    }
+}

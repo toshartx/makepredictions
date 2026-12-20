@@ -1,0 +1,37 @@
+@inject LanguageService Lang
+@inject IHttpContextAccessor Http
+@inject PersistentComponentState Persistent
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <RedirectToLogin />
+            </NotAuthorized>
+            <Authorizing>
+                <div class="page-loading">…</div>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <NotFoundView />
+        </LayoutView>
+    </NotFound>
+</Router>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Lang.Initialize(Http.HttpContext);
+        if (Persistent.TryTakeFromJson<string>("lang", out var lang) && !string.IsNullOrWhiteSpace(lang))
+            Lang.Set(lang);
+
+        Persistent.RegisterOnPersisting(() =>
+        {
+            Persistent.PersistAsJson("lang", Lang.Culture);
+            return Task.CompletedTask;
+        });
+    }
+}

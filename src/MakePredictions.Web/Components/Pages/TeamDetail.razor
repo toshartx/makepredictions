@@ -1,0 +1,159 @@
+@page "/teams/{Id:int}"
+@inject LanguageService L
+@inject TeamService Teams
+@inject AppDbContext Db
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(_team?.Name ?? L["common.team"]) — Make Predictions</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_team is null)
+{
+    <section class="container page-section">
+        <div class="empty-state">
+            <div class="empty-icon">404</div>
+            <h1>@L["error.teamNotFound"]</h1>
+            <a class="btn btn-primary" href="/teams">@L["team.back"]</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="team-hero">
+        <div class="container team-hero-inner">
+            <TeamLogo LogoUrl="_team.LogoUrl" Name="_team.Name" Tag="_team.Tag" SizeClass="team-logo-xl" />
+            <div class="team-hero-copy">
+                <span class="eyebrow">@L["common.team"] · @_team.Tag</span>
+                <h1>@_team.Name</h1>
+                <p>@_team.Description</p>
+                <a class="btn btn-ghost btn-sm" href="/teams">← @L["team.back"]</a>
+            </div>
+            <div class="team-hero-stats">
+                <div><strong>@_team.TournamentTeams.Count</strong><span>@L["common.tournaments"]</span></div>
+                <div><strong>@_matches.Count</strong><span>@L["common.matches"]</span></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container page-section detail-grid">
+        <div class="panel">
+            <h2>@L["team.roster"]</h2>
+            @if (_roster.Count == 0)
+            {
+                <p class="muted">@L["common.noData"]</p>
+            }
+            else
+            {
+                <ul class="roster-list">
+                    @foreach (var player in _roster)
+                    {
+                        <li><span class="roster-num">@( _roster.IndexOf(player) + 1 )</span>@player</li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="panel">
+            <h2>@L["team.tournaments"]</h2>
+            @if (_team.TournamentTeams.Count == 0)
+            {
+                <p class="muted">@L["team.noTournaments"]</p>
+            }
+            else
+            {
+                <div class="link-list">
+                    @foreach (var tt in _team.TournamentTeams.OrderByDescending(t => t.Tournament.StartDate))
+                    {
+                        <a class="link-row" href="/tournaments/@tt.TournamentId">
+                            <span>
+                                <strong>@tt.Tournament.Title</strong>
+                                <small>@tt.Tournament.StartDate.ToString("dd.MM.yyyy") · @L["common.seed"] #@tt.Seed</small>
+                            </span>
+                            <span class="status-badge status-@tt.Tournament.Status.ToString().ToLowerInvariant()">@L[$"common.{tt.Tournament.Status.ToString().ToLowerInvariant()}"]</span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="container page-section">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">@L["common.history"]</span>
+                <h2>@L["team.recentMatches"]</h2>
+            </div>
+        </div>
+        @if (_matches.Count == 0)
+        {
+            <div class="empty-state small"><p>@L["team.noMatches"]</p></div>
+        }
+        else
+        {
+            <div class="match-list">
+                @foreach (var match in _matches)
+                {
+                    var opponent = match.TeamAId == _team.Id ? match.TeamB : match.TeamA;
+                    var isWinner = match.WinnerTeamId == _team.Id;
+                    <a class="match-row-card" href="/tournaments/@match.TournamentId">
+                        <span class="match-row-tournament">@match.Tournament.Title</span>
+                        <span class="match-row-teams">
+                            <strong>@_team.Name</strong>
+                            <span class="match-row-score">
+                                @if (match.Status == MatchStatus.Completed)
+                                {
+                                    <span>@(match.TeamAId == _team.Id ? match.ScoreA : match.ScoreB) : @(match.TeamAId == _team.Id ? match.ScoreB : match.ScoreA)</span>
+                                }
+                                else
+                                {
+                                    <span>vs</span>
+                                }
+                            </span>
+                            <strong>@(opponent?.Name ?? L["bracket.tbd"])</strong>
+                        </span>
+                        <span class="match-row-meta">
+                            @if (match.Status == MatchStatus.Completed)
+                            {
+                                <span class="status-badge @(isWinner ? "status-finished" : "status-cancelled")">@(isWinner ? "W" : "L")</span>
+                            }
+                            else if (match.ScheduledAt is not null)
+                            {
+                                <span>@match.ScheduledAt.Value.ToString("dd.MM HH:mm")</span>
+                            }
+                        </span>
+                    </a>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Team? _team;
+    private List<string> _roster = [];
+    private List<Match> _matches = [];
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _team = await Teams.GetPublicAsync(Id);
+        _roster = _team?.Roster
+            .Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList() ?? [];
+        _matches = await Db.Matches
+            .AsNoTracking()
+            .Include(m => m.Tournament)
+            .Include(m => m.TeamA)
+            .Include(m => m.TeamB)
+            .Where(m => m.TeamAId == Id || m.TeamBId == Id)
+            .OrderByDescending(m => m.ScheduledAt)
+            .Take(20)
+            .ToListAsync();
+        _loading = false;
+    }
+}

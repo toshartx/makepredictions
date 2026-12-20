@@ -1,0 +1,146 @@
+@page "/admin/teams"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject TeamService Teams
+@inject IJSRuntime JS
+
+<PageTitle>@L["admin.teams.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container admin-hero-row">
+        <div>
+            <span class="eyebrow">@L["nav.admin"] / @L["admin.teams"]</span>
+            <h1>@L["admin.teams.title"]</h1>
+            <p>@L["admin.teams.subtitle"]</p>
+        </div>
+        <a class="btn btn-primary" href="/admin/teams/new">+ @L["admin.newTeam"]</a>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="toolbar">
+        <form class="search-box" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <span class="search-icon">⌕</span>
+            <input type="search" @bind="_search" placeholder="@L["admin.teams.search"]" aria-label="@L["common.search"]" />
+        </form>
+        <button class="btn btn-ghost" @onclick="SearchAsync">@L["common.search"]</button>
+        <span class="toolbar-spacer"></span>
+        <span class="muted">@L.Format("admin.teams.pageInfo", _page, _totalPages) · @_total @L["common.teams"].ToLowerInvariant()</span>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state small">
+            <div class="empty-icon">⛨</div>
+            <p>@L["admin.teams.empty"]</p>
+            <a class="btn btn-primary" href="/admin/teams/new">+ @L["admin.newTeam"]</a>
+        </div>
+    }
+    else
+    {
+        <div class="admin-team-list">
+            @foreach (var team in _items)
+            {
+                <article class="admin-team-row">
+                    <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-md" />
+                    <div class="admin-team-main">
+                        <div class="admin-team-title">
+                            <h3>@team.Name</h3>
+                            <span class="tag-chip">@team.Tag</span>
+                        </div>
+                        <p>@team.Description</p>
+                        <small class="muted">@team.Roster.Replace("\n", " · ")</small>
+                    </div>
+                    <div class="admin-team-actions">
+                        <a class="btn btn-ghost btn-sm" href="/teams/@team.Id" target="_blank">↗</a>
+                        <a class="btn btn-soft btn-sm" href="/admin/teams/@team.Id/edit">@L["common.edit"]</a>
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(team)">@L["common.delete"]</button>
+                    </div>
+                </article>
+            }
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <div class="pagination">
+                <button class="btn btn-ghost btn-sm" disabled="@(_page <= 1)" @onclick="() => GoAsync(_page - 1)">← @L["common.prev"]</button>
+                <span>@L["common.page"] @_page @L["common.of"] @_totalPages</span>
+                <button class="btn btn-ghost btn-sm" disabled="@(_page >= _totalPages)" @onclick="() => GoAsync(_page + 1)">@L["common.next"] →</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 8;
+    private List<Team> _items = [];
+    private string _search = string.Empty;
+    private string _appliedSearch = string.Empty;
+    private int _page = 1;
+    private int _total;
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+    private bool _loading = true;
+    private string? _message;
+    private string? _error;
+
+    [SupplyParameterFromQuery(Name = "saved")] public string? Saved { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Saved == "1") _message = L["admin.teams.saved"];
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        var (items, total) = await Teams.GetPageAsync(_page, PageSize, _appliedSearch);
+        _items = items.ToList();
+        _total = total;
+        _loading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        _appliedSearch = _search;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoAsync(int page)
+    {
+        _page = Math.Clamp(page, 1, _totalPages);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Team team)
+    {
+        _message = null;
+        _error = null;
+        var confirmed = await JS.InvokeAsync<bool>("app.confirm", L.Format("admin.teams.deleteConfirm", team.Name));
+        if (!confirmed) return;
+
+        var (ok, error) = await Teams.DeleteAsync(team.Id);
+        if (!ok)
+        {
+            _error = L[error ?? "error.unknown"];
+            return;
+        }
+
+        _message = L["admin.teams.deleted"];
+        await LoadAsync();
+    }
+}

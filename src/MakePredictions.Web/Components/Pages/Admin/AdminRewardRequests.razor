@@ -1,0 +1,171 @@
+@page "/admin/reward-requests"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject RewardService Rewards
+
+<PageTitle>@L["admin.requests.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <span class="eyebrow">@L["nav.admin"] / @L["admin.rewardRequests"]</span>
+        <h1>@L["admin.requests.title"]</h1>
+        <p>@L["admin.requests.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_message is not null)
+    {
+        <div class="alert alert-success">✓ @_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <div class="toolbar">
+        <label class="inline-field">
+            <span>@L["admin.requests.filterStatus"]</span>
+            <select value="@_filter" @onchange="OnFilterChanged">
+                <option value="All">@L["common.all"]</option>
+                <option value="Requested">@L["common.requested"]</option>
+                <option value="Issued">@L["common.issued"]</option>
+                <option value="Rejected">@L["common.rejected"]</option>
+            </select>
+        </label>
+        <span class="toolbar-spacer"></span>
+        <span class="muted">@_total @L["points.history"].ToLowerInvariant()</span>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="empty-state small">
+            <div class="empty-icon">✓</div>
+            <p>@L["admin.requests.empty"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>@L["admin.requests.player"]</th>
+                        <th>@L["common.id"]</th>
+                        <th>@L["admin.requests.reward"]</th>
+                        <th class="num">@L["admin.requests.qty"]</th>
+                        <th>@L["admin.requests.requestedAt"]</th>
+                        <th>@L["admin.requests.status"]</th>
+                        <th>@L["admin.requests.issuedAt"]</th>
+                        <th>@L["common.actions"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var request in _items)
+                    {
+                        var requestLocal = request;
+                        var statusKey = request.Status.ToString().ToLowerInvariant();
+                        <tr>
+                            <td>
+                                <strong>@request.User.Nickname</strong>
+                                <small class="muted">@request.User.Username</small>
+                            </td>
+                            <td>#@request.UserId</td>
+                            <td>@request.Reward.Title</td>
+                            <td class="num">×@request.Reward.Quantity</td>
+                            <td class="nowrap">@request.RequestedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><span class="state-tag state-@statusKey">@L[$"common.{statusKey}"]</span></td>
+                            <td class="nowrap">@(request.IssuedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                            <td>
+                                <div class="row-actions">
+                                    @if (request.Status != RewardRequestStatus.Issued)
+                                    {
+                                        <button class="btn btn-primary btn-sm" @onclick="() => UpdateAsync(requestLocal.Id, RewardRequestStatus.Issued)">@L["admin.requests.markIssued"]</button>
+                                    }
+                                    @if (request.Status == RewardRequestStatus.Requested)
+                                    {
+                                        <button class="btn btn-ghost btn-sm" @onclick="() => UpdateAsync(requestLocal.Id, RewardRequestStatus.Rejected)">@L["admin.requests.reject"]</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <div class="pagination">
+                <button class="btn btn-ghost btn-sm" disabled="@(_page <= 1)" @onclick="() => GoAsync(_page - 1)">← @L["common.prev"]</button>
+                <span>@L["common.page"] @_page @L["common.of"] @_totalPages</span>
+                <button class="btn btn-ghost btn-sm" disabled="@(_page >= _totalPages)" @onclick="() => GoAsync(_page + 1)">@L["common.next"] →</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 15;
+    private List<RewardRequest> _items = [];
+    private int _total;
+    private int _page = 1;
+    private string _filter = "All";
+    private bool _loading = true;
+    private string? _message;
+    private string? _error;
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        RewardRequestStatus? status = _filter switch
+        {
+            "Requested" => RewardRequestStatus.Requested,
+            "Issued" => RewardRequestStatus.Issued,
+            "Rejected" => RewardRequestStatus.Rejected,
+            _ => null
+        };
+        var (items, total) = await Rewards.GetRequestsAsync(_page, PageSize, status);
+        _items = items.ToList();
+        _total = total;
+        _loading = false;
+    }
+
+    private async Task OnFilterChanged(ChangeEventArgs e)
+    {
+        _filter = e.Value?.ToString() ?? "All";
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoAsync(int page)
+    {
+        _page = Math.Clamp(page, 1, _totalPages);
+        await LoadAsync();
+    }
+
+    private async Task UpdateAsync(int requestId, RewardRequestStatus status)
+    {
+        _message = null;
+        _error = null;
+        var (ok, error) = await Rewards.UpdateRequestStatusAsync(requestId, status);
+        if (!ok)
+        {
+            _error = L[error ?? "error.unknown"];
+            return;
+        }
+
+        await LoadAsync();
+        _message = L["admin.requests.updated"];
+    }
+}

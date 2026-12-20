@@ -1,0 +1,137 @@
+@page "/tournaments/{Id:int}"
+@inject LanguageService L
+@inject TournamentService Tournaments
+@inject PredictionService Predictions
+@inject StreamService Streams
+@inject UserState Users
+@inject AppDbContext Db
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@(_tournament?.Title ?? L["common.tournament"]) — Make Predictions</PageTitle>
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else if (_tournament is null)
+{
+    <section class="container page-section">
+        <div class="empty-state">
+            <div class="empty-icon">404</div>
+            <h1>@L["error.tournamentNotFound"]</h1>
+            <a class="btn btn-primary" href="/tournaments">@L["nav.tournaments"]</a>
+        </div>
+    </section>
+}
+else
+{
+    var statusKey = _tournament.Status.ToString().ToLowerInvariant();
+    var formatKey = _tournament.Format == TournamentFormat.SingleElimination ? "singleElimination" : "doubleElimination";
+    var stageKey = _tournament.StageType == StageType.SingleStage ? "singleStage" : "twoStage";
+
+    <section class="tournament-hero">
+        <div class="container">
+            <div class="tournament-hero-top">
+                <div>
+                    <div class="tournament-badges">
+                        <span class="status-badge status-@statusKey">@L[$"common.{statusKey}"]</span>
+                        <span class="format-chip">@L[$"common.{formatKey}"]</span>
+                        <span class="format-chip">@L[$"common.{stageKey}"]</span>
+                    </div>
+                    <h1>@_tournament.Title</h1>
+                    <p>@_tournament.Description</p>
+                </div>
+                <div class="tournament-hero-actions">
+                    <a class="btn btn-primary btn-lg" href="/tournaments/@_tournament.Id/predict">@L["home.hero.predict"]</a>
+                    @if (_stream is not null)
+                    {
+                        <a class="btn btn-live btn-lg" href="/streams/@_stream.Id"><span class="live-dot"></span>@L["tournament.stream"]</a>
+                    }
+                    @if (_user?.Role == UserRole.Admin)
+                    {
+                        <a class="btn btn-ghost" href="/admin/tournaments/@_tournament.Id">@L["nav.admin"] →</a>
+                    }
+                </div>
+            </div>
+            <div class="tournament-facts">
+                <div><span>@L["tournament.dates"]</span><strong>@_tournament.StartDate.ToString("dd.MM.yyyy") — @_tournament.EndDate.ToString("dd.MM.yyyy")</strong></div>
+                <div><span>@L["tournament.teams"]</span><strong>@_tournament.TournamentTeams.Count / @_tournament.TeamCount</strong></div>
+                <div><span>@L["tournament.pointsCorrect"]</span><strong>@_tournament.PointsForCorrectPrediction @L["common.pts"]</strong></div>
+                <div><span>@L["common.matches"]</span><strong>@_board.Matches.Count</strong></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container page-section">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">@L["tournament.bracket"]</span>
+                <h2>@L["tournament.results"]</h2>
+                <p>@L["tournament.rulesText"]</p>
+            </div>
+            @if (_user is not null)
+            {
+                <span class="points-pill"><span class="coin">◆</span> @_user.PointsBalance</span>
+            }
+        </div>
+
+        @if (_board.Matches.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-icon">⛨</div>
+                <h2>@L["tournament.noBracket"]</h2>
+                <p>@L["admin.tournaments.generateFirst"]</p>
+                @if (_user?.Role == UserRole.Admin)
+                {
+                    <a class="btn btn-primary" href="/admin/tournaments/@_tournament.Id">@L["admin.editTournament"]</a>
+                }
+            </div>
+        }
+        else
+        {
+            <BracketView Matches="_board.Matches" Teams="_teams" Seeds="_seeds" Predictions="_predictions" />
+        }
+    </section>
+
+    <section class="container page-section">
+        <div class="info-strip">
+            <div>
+                <h3>@L["tournament.rules"]</h3>
+                <p>@L["tournament.rulesText"]</p>
+            </div>
+            <div>
+                <h3>@L["predictions.pointsFor"]</h3>
+                <p>@L["predictions.basePoints"]: 20 @L["common.pts"] · @L["tournament.pointsCorrect"]: @_tournament.PointsForCorrectPrediction @L["common.pts"]</p>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private bool _loading = true;
+    private Tournament? _tournament;
+    private PredictionBoard _board = new() { Matches = [], Projection = new(), Predictions = new() };
+    private Dictionary<int, Team> _teams = [];
+    private Dictionary<int, int> _seeds = [];
+    private Dictionary<int, Prediction> _predictions = [];
+    private Stream? _stream;
+    private AppUser? _user;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _user = await Users.GetAsync();
+        _tournament = await Tournaments.GetFullAsync(Id);
+        if (_tournament is not null)
+        {
+            _board = await Predictions.GetBoardAsync(Id, _user?.Id);
+            _predictions = _board.Predictions;
+            _seeds = _tournament.TournamentTeams.ToDictionary(t => t.TeamId, t => t.Seed);
+            _teams = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id);
+            _stream = await Streams.GetActiveForTournamentAsync(Id);
+        }
+
+        _loading = false;
+    }
+}

@@ -1,0 +1,21 @@
+@page "/admin/streams/{Id:int}/edit"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+
+<PageTitle>@L["common.edit"] — @L["admin.streams.title"]</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <a class="back-link" href="/admin/streams">← @L["admin.streams.title"]</a>
+        <span class="eyebrow">@L["nav.admin"] / @L["admin.streams"]</span>
+        <h1>@L["common.edit"]</h1>
+    </div>
+</section>
+
+<section class="container page-section">
+    <AdminStreamForm StreamId="Id" />
+</section>
+
+@code {
+    [Parameter] public int Id { get; set; }
+}

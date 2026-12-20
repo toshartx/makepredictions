@@ -1,0 +1,64 @@
+@page "/streams"
+@inject LanguageService L
+@inject StreamService Streams
+
+<PageTitle>@L["nav.streams"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact">
+    <div class="container">
+        <span class="eyebrow">@L["nav.streams"]</span>
+        <h1>@L["nav.streams"]</h1>
+        <p>@L["home.streams.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_loading)
+    {
+        <div class="page-loading">@L["common.loading"]</div>
+    }
+    else if (_active.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">▶</div>
+            <h2>@L["stream.noStreams"]</h2>
+            <p>@L["stream.sidebarHint"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="stream-grid">
+            @foreach (var stream in _active)
+            {
+                <a class="stream-card" href="/streams/@stream.Id">
+                    <div class="stream-card-player">
+                        <span class="live-badge"><span class="live-dot"></span>@L["stream.live"]</span>
+                        <span class="stream-play">▶</span>
+                    </div>
+                    <div class="stream-card-body">
+                        <h2>@stream.Title</h2>
+                        @if (stream.Tournament is not null)
+                        {
+                            <p>@stream.Tournament.Title · @stream.Tournament.StartDate.ToString("dd.MM.yyyy")</p>
+                        }
+                        <div class="stream-card-meta">
+                            <span>◆ +@(stream.PointsForView?.ToString() ?? "10") @L["common.pts"]</span>
+                            <span>@L["stream.watch"] →</span>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private bool _loading = true;
+    private List<Stream> _active = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _active = await Streams.GetActiveAsync();
+        _loading = false;
+    }
+}

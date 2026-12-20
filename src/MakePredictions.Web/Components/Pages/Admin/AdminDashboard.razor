@@ -1,0 +1,82 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@inject LanguageService L
+@inject AdminService Admin
+
+<PageTitle>@L["admin.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact admin-hero">
+    <div class="container">
+        <span class="eyebrow">@L["nav.admin"]</span>
+        <h1>@L["admin.title"]</h1>
+        <p>@L["admin.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    @if (_stats is not null)
+    {
+        <div class="stats-row stats-row-4">
+            <div class="stat-card"><span>@L["admin.teams"]</span><strong>@_stats.Teams</strong></div>
+            <div class="stat-card"><span>@L["admin.tournaments"]</span><strong>@_stats.Tournaments</strong></div>
+            <div class="stat-card"><span>@L["common.player"]</span><strong>@_stats.Users</strong></div>
+            <div class="stat-card stat-card-accent"><span>@L["admin.rewardRequests"]</span><strong>@_stats.PendingRequests</strong></div>
+            <div class="stat-card"><span>@L["admin.users"]</span><strong>@_stats.Admins</strong></div>
+            <div class="stat-card"><span>@L["admin.rewards"]</span><strong>@_stats.Rewards</strong></div>
+            <div class="stat-card"><span>@L["admin.streams"]</span><strong>@_stats.Streams</strong></div>
+            <div class="stat-card"><span>@L["predictions.title"]</span><strong>@_stats.Predictions</strong></div>
+        </div>
+    }
+
+    <div class="admin-link-grid">
+        <a class="admin-link-card" href="/admin/teams">
+            <span class="admin-link-icon">⛨</span>
+            <h3>@L["admin.teams"]</h3>
+            <p>@L["admin.teams.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/tournaments">
+            <span class="admin-link-icon">⚔</span>
+            <h3>@L["admin.tournaments"]</h3>
+            <p>@L["admin.tournaments.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/point-settings">
+            <span class="admin-link-icon">◆</span>
+            <h3>@L["admin.pointSettings"]</h3>
+            <p>@L["admin.points.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/rewards">
+            <span class="admin-link-icon">★</span>
+            <h3>@L["admin.rewards"]</h3>
+            <p>@L["admin.rewards.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/reward-requests">
+            <span class="admin-link-icon">✓</span>
+            <h3>@L["admin.rewardRequests"]</h3>
+            <p>@L["admin.requests.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/streams">
+            <span class="admin-link-icon">▶</span>
+            <h3>@L["admin.streams"]</h3>
+            <p>@L["admin.streams.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/users">
+            <span class="admin-link-icon">👤</span>
+            <h3>@L["admin.users"]</h3>
+            <p>@L["admin.users.subtitle"]</p>
+        </a>
+        <a class="admin-link-card" href="/admin/transactions">
+            <span class="admin-link-icon">≡</span>
+            <h3>@L["admin.transactions"]</h3>
+            <p>@L["admin.points.history"]</p>
+        </a>
+    </div>
+</section>
+
+@code {
+    private DashboardStats? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await Admin.GetStatsAsync();
+    }
+}

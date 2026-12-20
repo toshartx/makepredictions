@@ -1,0 +1,158 @@
+@inject LanguageService L
+
+<div class="bracket">
+    @foreach (var side in Sides)
+    {
+        var sideMatches = Matches.Where(m => m.BracketSide == side).ToList();
+        if (sideMatches.Count == 0) { continue; }
+        var rounds = sideMatches.Select(m => m.Round).Distinct().OrderBy(r => r).ToList();
+
+        <section class="bracket-section">
+            <div class="bracket-section-head">
+                <h3>@SideTitle(side)</h3>
+                <span class="bracket-count">@sideMatches.Count @L["common.matches"]</span>
+            </div>
+            <div class="bracket-rounds" style="--rounds:@rounds.Count">
+                @foreach (var round in rounds)
+                {
+                    <div class="bracket-round">
+                        <div class="bracket-round-title">@L["bracket.round"].Replace("{0}", round.ToString())</div>
+                        <div class="bracket-round-matches">
+                            @foreach (var match in sideMatches.Where(m => m.Round == round).OrderBy(m => m.MatchNumber))
+                            {
+                                <article class="match-card @(match.Status == MatchStatus.Completed ? "is-completed" : "") @(match.Status == MatchStatus.Cancelled ? "is-cancelled" : "")">
+                                    <header class="match-card-head">
+                                        <span>@L["bracket.match"].Replace("{0}", match.MatchNumber.ToString())</span>
+                                        <span class="match-card-meta">
+                                            @if (match.ScheduledAt is not null)
+                                            {
+                                                <span>@match.ScheduledAt.Value.ToLocalTime().ToString("dd.MM HH:mm")</span>
+                                            }
+                                            @if (match.PointsForCorrectPrediction is int mp)
+                                            {
+                                                <span class="pts-tag">+@mp</span>
+                                            }
+                                        </span>
+                                    </header>
+
+                                    @TeamRow(match, match.TeamAId, match.TeamBId, true)
+                                    @TeamRow(match, match.TeamBId, match.TeamAId, false)
+
+                                    <footer class="match-card-foot">
+                                        @if (match.Status == MatchStatus.Completed && match.WinnerTeamId is not null)
+                                        {
+                                            <span class="result-badge">
+                                                @if (match.ScoreA is null && match.ScoreB is null)
+                                                {
+                                                    @L["bracket.bye"]
+                                                }
+                                                else
+                                                {
+                                                    <span>@L["common.winner"]: @TeamName(match.WinnerTeamId.Value)</span>
+                                                }
+                                            </span>
+                                        }
+                                        else if (match.Status == MatchStatus.Cancelled)
+                                        {
+                                            <span class="result-badge muted">@L["common.cancelled"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="result-badge muted">@L["bracket.tbd"]</span>
+                                        }
+
+                                        @if (Predictions is not null && Predictions.TryGetValue(match.Id, out var prediction))
+                                        {
+                                            <span class="prediction-tag @PredictionClass(prediction)">
+                                                @if (prediction.Status == PredictionStatus.Reset)
+                                                {
+                                                    <span>@L["bracket.reset"]</span>
+                                                }
+                                                else if (prediction.Status == PredictionStatus.Scored)
+                                                {
+                                                    <span>@(prediction.IsCorrect == true ? "✓" : "✕") @L["bracket.youPicked"]: @TeamName(prediction.PredictedWinnerTeamId)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>◆ @L["bracket.youPicked"]: @TeamName(prediction.PredictedWinnerTeamId)</span>
+                                                }
+                                            </span>
+                                        }
+                                    </footer>
+                                </article>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<Match> Matches { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<int, Team> Teams { get; set; } = new Dictionary<int, Team>();
+    [Parameter] public IReadOnlyDictionary<int, int> Seeds { get; set; } = new Dictionary<int, int>();
+    [Parameter] public IReadOnlyDictionary<int, Prediction>? Predictions { get; set; }
+
+    private static readonly BracketSide[] Sides = [BracketSide.Upper, BracketSide.Lower, BracketSide.GrandFinal];
+
+    private string SideTitle(BracketSide side) => side switch
+    {
+        BracketSide.Upper => Matches.Any(m => m.BracketSide == BracketSide.Lower)
+            ? L["bracket.upper"]
+            : L["tournament.bracket"],
+        BracketSide.Lower => L["bracket.lower"],
+        _ => L["bracket.grandFinal"]
+    };
+
+    private Team? FindTeam(int? id) => id is int teamId && Teams.TryGetValue(teamId, out var team) ? team : null;
+
+    private string TeamName(int id) => FindTeam(id)?.Name ?? $"#{id}";
+
+    private RenderFragment TeamRow(Match match, int? teamId, int? opponentId, bool isTop) => __builder =>
+    {
+        var team = FindTeam(teamId);
+        var isWinner = teamId is not null && match.WinnerTeamId == teamId;
+        var isLoser = match.WinnerTeamId is not null && teamId is not null && !isWinner;
+        var score = isTop ? match.ScoreA : match.ScoreB;
+
+        <div class="match-team-row @(isWinner ? "is-winner" : "") @(isLoser ? "is-loser" : "") @(team is null ? "is-empty" : "")">
+            @if (team is not null)
+            {
+                <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-xs" />
+                <a class="match-team-name" href="/teams/@team.Id">@team.Name</a>
+                <span class="match-team-tag">@team.Tag</span>
+                @if (Seeds.TryGetValue(team.Id, out var seed))
+                {
+                    <span class="seed-chip" title="@L["common.seed"]">#@seed</span>
+                }
+                @if (score is not null)
+                {
+                    <span class="match-score">@score</span>
+                }
+                @if (isWinner)
+                {
+                    <span class="winner-mark">✓</span>
+                }
+            }
+            else
+            {
+                <span class="team-logo team-logo-xs team-logo-fallback">?</span>
+                <span class="match-team-name muted">@L["bracket.tbd"]</span>
+                @if (score is not null)
+                {
+                    <span class="match-score muted">@score</span>
+                }
+            }
+        </div>
+    };
+
+    private string PredictionClass(Prediction prediction)
+    {
+        if (prediction.Status == PredictionStatus.Reset) return "pred-reset";
+        if (prediction.Status == PredictionStatus.Scored)
+            return prediction.IsCorrect == true ? "pred-correct" : "pred-wrong";
+        return "pred-active";
+    }
+}

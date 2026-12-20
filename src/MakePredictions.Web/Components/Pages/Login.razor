@@ -1,0 +1,84 @@
+@page "/login"
+@inject LanguageService L
+@inject UserState Users
+@inject NavigationManager Nav
+
+<PageTitle>@L["auth.login.title"] — Make Predictions</PageTitle>
+
+<section class="auth-section">
+    <div class="container auth-layout">
+        <div class="auth-promo">
+            <span class="eyebrow">Make Predictions</span>
+            <h1>@L["home.hero.title"]</h1>
+            <p>@L["home.hero.subtitle"]</p>
+            <ul class="auth-benefits">
+                <li><span>◆</span> @L["predictions.basePoints"]: 20 @L["common.pts"]</li>
+                <li><span>◆</span> @L["tournament.rulesText"]</li>
+                <li><span>◆</span> @L["rewards.subtitle"]</li>
+            </ul>
+            <div class="auth-demo">
+                <strong>Demo</strong>
+                <code>admin / admin123</code>
+                <code>player / player123</code>
+            </div>
+        </div>
+
+        <div class="auth-card">
+            <h2>@L["auth.login.title"]</h2>
+            <p class="muted">@L["auth.login.subtitle"]</p>
+
+            @if (_errorKey is not null)
+            {
+                <div class="alert alert-error">@L[_errorKey]</div>
+            }
+            @if (_registered is not null)
+            {
+                <div class="alert alert-success">@L[_registered]</div>
+            }
+
+            <form method="post" action="/auth/login" data-enhance="false" class="form-stack">
+                <AntiforgeryToken />
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                <label class="field">
+                    <span>@L["common.username"]</span>
+                    <input name="username" autocomplete="username" required placeholder="player" />
+                </label>
+                <label class="field">
+                    <span>@L["common.password"]</span>
+                    <input type="password" name="password" autocomplete="current-password" required placeholder="••••••••" />
+                </label>
+                <button class="btn btn-primary btn-block btn-lg" type="submit">@L["auth.login.submit"]</button>
+            </form>
+
+            <div class="auth-alt">
+                @L["auth.login.noAccount"] <a href="/register">@L["auth.login.registerLink"]</a>
+            </div>
+
+            <div class="external-auth">
+                <span class="external-auth-label">@L["auth.external"]</span>
+                <button class="btn btn-ghost btn-block" disabled>@L["auth.externalSoon"]</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrlParam { get; set; }
+    [SupplyParameterFromQuery(Name = "registered")] public string? Registered { get; set; }
+
+    private string ReturnUrl => string.IsNullOrWhiteSpace(ReturnUrlParam) ||
+                                !ReturnUrlParam.StartsWith('/') || ReturnUrlParam.StartsWith("//")
+        ? "/"
+        : ReturnUrlParam;
+
+    private string? _errorKey => Error switch
+    {
+        "invalid" => "auth.login.error",
+        "required" => "auth.login.required",
+        "csrf" => "error.generic",
+        _ => null
+    };
+
+    private string? _registered => Registered == "1" ? "auth.register.success" : null;
+}

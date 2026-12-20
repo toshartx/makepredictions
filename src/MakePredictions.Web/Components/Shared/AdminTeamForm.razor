@@ -1,0 +1,187 @@
+@inject LanguageService L
+@inject TeamService Teams
+@inject IFileStorage Storage
+@inject NavigationManager Nav
+
+@if (_loading)
+{
+    <div class="page-loading">@L["common.loading"]</div>
+}
+else
+{
+    <div class="panel form-panel">
+        @if (_error is not null)
+        {
+            <div class="alert alert-error">@_error</div>
+        }
+
+        <div class="form-grid">
+            <div class="form-stack">
+                <label class="field">
+                    <span>@L["common.name"] *</span>
+                    <input @bind="_name" maxlength="80" required placeholder="Steel Bears" />
+                </label>
+                <label class="field">
+                    <span>@L["common.tag"] *</span>
+                    <input @bind="_tag" maxlength="4" minlength="2" required placeholder="BRS" />
+                    <small>@L["admin.teams.tagHint"]</small>
+                </label>
+                <label class="field">
+                    <span>@L["admin.teams.roster"] *</span>
+                    <textarea @bind="_roster" rows="5" placeholder="Player1 (captain)&#10;Player2&#10;Player3"></textarea>
+                    <small>@L["admin.teams.rosterHint"]</small>
+                </label>
+                <label class="field">
+                    <span>@L["common.description"] *</span>
+                    <textarea @bind="_description" rows="4"></textarea>
+                </label>
+            </div>
+
+            <div class="form-stack">
+                <span class="field-label">@L["common.logo"] *</span>
+                <div class="logo-upload">
+                    <div class="logo-preview">
+                        @if (!string.IsNullOrWhiteSpace(_previewUrl))
+                        {
+                            <img src="@_previewUrl" alt="Logo preview" />
+                        }
+                        else
+                        {
+                            <span class="muted">@L["common.logo"]</span>
+                        }
+                    </div>
+                    <div>
+                        <InputFile OnChange="OnFileSelected" accept=".png,.jpg,.jpeg,.webp" />
+                        <small class="muted">@L["admin.teams.logoHint"]</small>
+                        @if (_logoFile is not null)
+                        {
+                            <p class="file-name">@_logoFile.Name</p>
+                        }
+                    </div>
+                </div>
+                <div class="hint-box">
+                    <strong>@L["common.team"]</strong>
+                    <p>@L["admin.teams.subtitle"]</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary btn-lg" disabled="@_saving" @onclick="SaveAsync">
+                @(_saving ? L["common.loading"] : L["common.save"])
+            </button>
+            <a class="btn btn-ghost" href="/admin/teams">@L["common.cancel"]</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? TeamId { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private string _name = string.Empty;
+    private string _tag = string.Empty;
+    private string _roster = string.Empty;
+    private string _description = string.Empty;
+    private string? _logoUrl;
+    private string? _previewUrl;
+    private IBrowserFile? _logoFile;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        if (TeamId is int id)
+        {
+            var team = await Teams.GetAsync(id);
+            if (team is not null)
+            {
+                _name = team.Name;
+                _tag = team.Tag;
+                _roster = team.Roster;
+                _description = team.Description;
+                _logoUrl = team.LogoUrl;
+                _previewUrl = team.LogoUrl;
+            }
+            else
+            {
+                _error = L["error.teamNotFound"];
+            }
+        }
+
+        _loading = false;
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        var file = e.File;
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+        {
+            _error = L["validation.fileType"];
+            return;
+        }
+
+        if (file.Size > 2 * 1024 * 1024)
+        {
+            _error = L["validation.fileSize"];
+            return;
+        }
+
+        _logoFile = file;
+        try
+        {
+            await using var stream = file.OpenReadStream(2 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _previewUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}";
+        }
+        catch
+        {
+            _previewUrl = null;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var logoUrl = _logoUrl ?? string.Empty;
+            if (_logoFile is not null)
+            {
+                try
+                {
+                    logoUrl = await Storage.SaveImageAsync(_logoFile, "teams");
+                }
+                catch (InvalidOperationException ex) when (Strings.All.ContainsKey(ex.Message))
+                {
+                    _error = L[ex.Message];
+                    return;
+                }
+                catch (Exception)
+                {
+                    _error = L["error.invalidFile"];
+                    return;
+                }
+            }
+
+            var (ok, error, _) = await Teams.SaveAsync(TeamId, _name, _tag, logoUrl, _roster, _description);
+            if (!ok)
+            {
+                _error = L[error ?? "error.unknown"];
+                return;
+            }
+
+            Nav.NavigateTo("/admin/teams?saved=1");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -1,0 +1,132 @@
+@page "/points"
+@attribute [Authorize]
+@inject LanguageService L
+@inject PointsService Points
+@inject UserState Users
+@inject AppDbContext Db
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>@L["points.title"] — Make Predictions</PageTitle>
+
+<section class="page-hero page-hero-compact">
+    <div class="container">
+        <span class="eyebrow">@L["nav.points"]</span>
+        <h1>@L["points.title"]</h1>
+        <p>@L["points.subtitle"]</p>
+    </div>
+</section>
+
+<section class="container page-section">
+    <div class="stats-row">
+        <div class="stat-card stat-card-accent">
+            <span>@L["points.balance"]</span>
+            <strong><span class="coin">◆</span> @(_user?.PointsBalance ?? 0)</strong>
+        </div>
+        <div class="stat-card">
+            <span>@L["points.allTime"]</span>
+            <strong>+@_totalEarned</strong>
+        </div>
+        <div class="stat-card">
+            <span>@L["points.history"]</span>
+            <strong>@_total @L["points.earned"].ToLowerInvariant()</strong>
+        </div>
+    </div>
+
+    <div class="section-head compact">
+        <div>
+            <h2>@L["points.history"]</h2>
+            <p>@L["points.subtitle"]</p>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="/profile">@L["nav.profile"] →</a>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+        <div class="empty-state small">
+            <div class="empty-icon">◆</div>
+            <p>@L["points.empty"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>@L["points.date"]</th>
+                        <th>@L["points.reason"]</th>
+                        <th>@L["common.description"]</th>
+                        <th class="num">@L["points.amount"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var tx in _items)
+                    {
+                        <tr>
+                            <td class="nowrap">@tx.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><span class="reason-chip reason-@tx.Reason.ToString().ToLowerInvariant()">@ReasonLabel(tx.Reason)</span></td>
+                            <td>@tx.Description</td>
+                            <td class="num @(tx.Amount >= 0 ? "amount-plus" : "amount-minus")">@(tx.Amount >= 0 ? "+" : "")@tx.Amount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <div class="pagination">
+                <button class="btn btn-ghost btn-sm" disabled="@(_page <= 1)" @onclick="() => GoAsync(_page - 1)">← @L["common.prev"]</button>
+                <span>@L["common.page"] @_page @L["common.of"] @_totalPages</span>
+                <button class="btn btn-ghost btn-sm" disabled="@(_page >= _totalPages)" @onclick="() => GoAsync(_page + 1)">@L["common.next"] →</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 20;
+    private AppUser? _user;
+    private List<PointTransaction> _items = [];
+    private int _total;
+    private int _page = 1;
+    private int _totalEarned;
+
+    private int _totalPages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await Users.GetAsync();
+        if (_user is null) return;
+        _totalEarned = await Db.PointTransactions.AsNoTracking()
+            .Where(t => t.UserId == _user.Id && t.Amount > 0)
+            .SumAsync(t => (int?)t.Amount) ?? 0;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_user is null) return;
+        var (items, total) = await Points.GetHistoryAsync(_user.Id, _page, PageSize);
+        _items = items.ToList();
+        _total = total;
+    }
+
+    private async Task GoAsync(int page)
+    {
+        _page = Math.Clamp(page, 1, _totalPages);
+        await LoadAsync();
+    }
+
+    private string ReasonLabel(PointReason reason) => reason switch
+    {
+        PointReason.PredictionBase => L["points.base"],
+        PointReason.PredictionCorrect => L["points.correct"],
+        PointReason.StreamView => L["points.stream"],
+        PointReason.QuizCorrect => L["points.quiz"],
+        PointReason.StreamButton => L["points.button"],
+        PointReason.AdminAdjustment => L["points.adjustment"],
+        PointReason.SeedBonus => L["points.seed"],
+        _ => reason.ToString()
+    };
+}
