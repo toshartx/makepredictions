@@ -1,0 +1,160 @@
+{
+  "info": { "name": "MakePredictions", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (player)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.sendRequest(pm.environment.get('baseUrl') + '/login', function (err, res) {",
+                  "  if (err) { console.error(err); return; }",
+                  "  var m = res.text().match(/name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"/);",
+                  "  pm.environment.set('csrf', m ? m[1] : '');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "player" },
+                { "key": "password", "value": "player123" },
+                { "key": "returnUrl", "value": "/" },
+                { "key": "__RequestVerificationToken", "value": "{{csrf}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('302', () => pm.response.to.have.status(302));",
+                  "pm.test('cookie mp.auth', () => pm.expect(pm.cookies.has('mp.auth')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Public API",
+      "item": [
+        {
+          "name": "Health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json().status).eql('ok'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Teams",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/teams" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('items array', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tournaments",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/tournaments" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bracket 1",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/tournaments/1/bracket" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bracket nonexistent",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/tournaments/99999/bracket" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('empty', () => pm.expect(pm.response.json()).to.be.an('array').that.is.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth API",
+      "item": [
+        {
+          "name": "Me without cookie",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/me" },
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] } }
+          ]
+        },
+        {
+          "name": "Me with cookie",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/me" },
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('200', () => pm.response.to.have.status(200));", "pm.test('username', () => pm.expect(pm.response.json().username).to.be.a('string'));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Negative",
+      "item": [
+        { "name": "Login no csrf", "request": { "method": "POST", "url": "{{baseUrl}}/auth/login" }, "event": [ { "listen": "test", "script": { "exec": ["pm.test('302 csrf', () => pm.expect(pm.response.headers.get('Location')).to.include('error=csrf'));"] } } ] },
+        { "name": "Login empty", "request": { "method": "POST", "url": "{{baseUrl}}/auth/login" }, "event": [ { "listen": "test", "script": { "exec": ["pm.test('302 required', () => pm.expect(pm.response.headers.get('Location')).to.include('error=required'));"] } } ] },
+        { "name": "Login wrong", "request": { "method": "POST", "url": "{{baseUrl}}/auth/login" }, "event": [ { "listen": "test", "script": { "exec": ["pm.test('302 invalid', () => pm.expect(pm.response.headers.get('Location')).to.include('error=invalid'));"] } } ] },
+        { "name": "API 404", "request": { "method": "GET", "url": "{{baseUrl}}/api/nonexistent" }, "event": [ { "listen": "test", "script": { "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } } ] },
+        { "name": "Admin no auth", "request": { "method": "GET", "url": "{{baseUrl}}/admin" }, "event": [ { "listen": "test", "script": { "exec": ["pm.test('302 login', () => pm.expect(pm.response.headers.get('Location')).to.include('/login'));"] } } ] }
+      ]
+    }
+  ]
+}
