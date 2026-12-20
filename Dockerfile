@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY src/MakePredictions.Web/MakePredictions.Web.csproj src/MakePredictions.Web/
 RUN dotnet restore src/MakePredictions.Web/MakePredictions.Web.csproj
@@ -6,7 +6,7 @@ COPY . .
 WORKDIR /src/src/MakePredictions.Web
 RUN dotnet publish MakePredictions.Web.csproj -c Release -o /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
