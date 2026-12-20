@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/.git
+**/.vs
+**/node_modules
+*.db
+*.db-shm
+*.db-wal
+secret_docs
+temp

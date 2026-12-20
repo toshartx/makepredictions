@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: predictions
+      POSTGRES_USER: predictions
+      POSTGRES_PASSWORD: predictions
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U predictions -d predictions"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__Provider: Postgres
+      Database__AutoMigrate: "true"
+      ConnectionStrings__Default: Host=db;Port=5432;Database=predictions;Username=predictions;Password=predictions
+      Seed__Enabled: "true"
+      Storage__UploadsPath: /data/uploads
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/data/uploads
+      - dataprotection:/root/.aspnet/DataProtection-Keys
+
+volumes:
+  postgres_data:
+  uploads:
+  dataprotection:
