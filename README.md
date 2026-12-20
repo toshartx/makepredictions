@@ -7,6 +7,91 @@
 **Стек:** ASP.NET Core 9 (Blazor Web App, Interactive Server + minimal API), EF Core 9,
 SQLite (разработка) / PostgreSQL (продакшен), Docker Compose, тёмная адаптивная тема.
 
+**Целевые пользователи:**
+- **Гость** — просмотр публичных страниц (турниры, команды, сетки, трансляции), регистрация и вход.
+- **Игрок (Player)** — прогнозы на матчи, очки, история транзакций, «Путь славы» (награды), просмотр трансляций.
+- **Администратор (Admin)** — управление командами, турнирами, сетками, результатами, очками, наградами, трансляциями и ролями; может также делать прогнозы.
+
+Подробные материалы: [гид по проекту](docs/guide.md), [спецификация требований](docs/requirements.md), [реестр дефектов](ISSUES.md).
+
+## Архитектура
+
+```mermaid
+flowchart TB
+    subgraph Client["Браузер"]
+        UI["Blazor Web App<br/>Interactive Server (RU/EN)"]
+    end
+
+    subgraph App["ASP.NET Core 9 — MakePredictions.Web"]
+        Pages["Components/Pages + Shared<br/>публичные, игровые и админ-страницы"]
+        Endpoints["Minimal API и form endpoints<br/>/auth/*, /culture/set, /api/*"]
+        Services["Доменные сервисы<br/>Auth, Team, Tournament, Bracket,<br/>Prediction, Points, Reward, Stream, Admin"]
+        Infra["LanguageMiddleware, Localization,<br/>IFileStorage (LocalFileStorage)"]
+    end
+
+    subgraph Data["Хранилища и внешние точки"]
+        DB[("SQLite (dev) /<br/>PostgreSQL (prod)")]
+        FS[("Файловая система<br/>uploads volume")]
+        Ext["IExternalAuthProvider<br/>(внешняя аутентификация)"]
+        Stream["Embed-плеер трансляции<br/>(внешний URL)"]
+    end
+
+    UI <-->|"HTTP + WebSocket (SignalR circuit)"| Pages
+    UI -->|"POST/GET"| Endpoints
+    Pages --> Services
+    Endpoints --> Services
+    Pages --> Infra
+    Endpoints --> Infra
+    Services -->|"EF Core DbContext (transient)"| DB
+    Pages -->|"загрузка логотипов/наград"| FS
+    Services --> Ext
+    Pages --> Stream
+    Infra -->|"/uploads → PhysicalFileProvider"| FS
+```
+
+**Архитектурный стиль:** монолитное веб-приложение с чётким разделением на слои представления
+(Blazor-компоненты), доменных сервисов и доступа к данным (EF Core). Сервисы регистрируются как
+scoped и получают собственный transient `AppDbContext`, что исключает гонки при одновременном
+рендере layout и страницы. Аутентификация — cookie `mp.auth`; формы входа/регистрации —
+минимальные POST-эндпоинты с antiforgery.
+
+### Модули и ответственность
+
+| Модуль / файл | Ответственность |
+|---|---|
+| `Program.cs` | Конфигурация DI, аутентификация/авторизация, middleware, API/form-эндпоинты, миграции и сид |
+| `Components/Pages/Home.razor`, `TournamentsPage.razor`, `TournamentDetail.razor` | Главная, список турниров, публичная страница турнира с сеткой |
+| `Components/Pages/PredictPage.razor` | Доска прогнозов игрока: выбор победителей, проекция пар, подтверждение |
+| `Components/Pages/Profile.razor`, `PointsPage.razor` | Профиль, «Путь славы» (цепочка наград), история очков |
+| `Components/Pages/StreamsPage.razor`, `StreamDetail.razor` | Список трансляций, embed-плеер, сайдбар активностей, начисление за просмотр |
+| `Components/Pages/TeamsPage.razor`, `TeamDetail.razor` | Публичный каталог команд (пагинация 8/стр) и страница команды |
+| `Components/Pages/Admin/*` | Админ-дашборд, команды, турниры и панель турнира, очки, награды, запросы, стримы, пользователи, транзакции |
+| `Components/Shared/BracketView.razor`, `AdminBracketEditor.razor`, `AdminMatchCard.razor` | Отображение сетки и ввод результатов/расписания/очков матчей |
+| `Services/AuthServices.cs` | Регистрация/вход, `UserState` (кэш пользователя circuit), `IExternalAuthProvider` |
+| `Services/TeamService.cs` | CRUD команд, валидация тегов, пагинация, логотипы |
+| `Services/TournamentService.cs` | CRUD турниров, посев команд, статусы, настройки очков, открытие/закрытие прогнозов |
+| `Services/BracketService.cs` | Генерация Single/Double Elimination, ввод результатов, продвижение, начисления, сброс прогнозов |
+| `Services/BracketProjection.cs` | Проекция будущих участников матчей по прогнозам/результатам |
+| `Services/PredictionService.cs` | Сохранение/подтверждение прогнозов, базовые очки, сброс сломанных прогнозов |
+| `Services/PointsService.cs` | Идемпотентные начисления, настройки очков, история транзакций |
+| `Services/RewardService.cs` | Цепочка наград, однократные запросы, статусы и обработка админом |
+| `Services/StreamService.cs` | CRUD трансляций, идемпотентное начисление за просмотр |
+| `Services/AdminService.cs` | Статистика дашборда, поиск пользователей, управление ролями |
+| `Services/Localization.cs`, `LanguageMiddleware.cs` | Словарь RU/EN, выбор культуры по cookie/браузеру |
+| `Services/Storage.cs` | Абстракция `IFileStorage` и локальное сохранение загрузок |
+| `Data/AppDbContext.cs`, `Entities.cs`, `Enums.cs` | EF-модель, связи, каскады, перечисления |
+| `Data/DbSeeder.cs` | Идемпотентные демо-данные (пользователи, команды, награды, турниры, стрим) |
+| `wwwroot/` | Тёмная тема CSS, JS-хелперы, изображения, uploads |
+| `tests/MakePredictions.Web.Tests` | xUnit-тесты сервисов, БД-интеграции, сценариев жизненного цикла и HTTP-провайдера |
+
+### Точки интеграции
+
+- **База данных:** EF Core 9; SQLite (dev) / PostgreSQL 16 (prod/Docker), миграции в `Data/Migrations`, автоматическое применение при старте (`Database:AutoMigrate`).
+- **Файловая система:** загрузка логотипов команд и изображений наград через `IFileStorage` в `Storage:UploadsPath` (в Docker — volume `/data/uploads`), публичная раздача `/uploads/...`.
+- **Внешние сервисы:** `IExternalAuthProvider` (абстракция внешней аутентификации; dev-заглушка, HTTP-реализация тестируется), внешние embed-URL трансляций (YouTube и др.).
+- **HTTP-клиенты:** `HttpClient`/`IHttpClientFactory` для внешнего auth-провайдера (покрывается тестами с заглушкой `HttpMessageHandler`).
+- **Аутентификация/сессии:** cookie `mp.auth`, antiforgery cookie, Data Protection keys (volume `dataprotection` в Docker).
+
 ---
 
 ## Быстрый старт через Docker Compose (PostgreSQL)
@@ -223,6 +308,9 @@ docker compose up --build -d
   кнопка «Подтвердить», базовая награда за каждый подтверждённый прогноз.
 * До подтверждения выбор можно менять; после подтверждения прогноз фиксируется;
   матч закрывается ровно в момент старта (`ScheduledAt`).
+* Приём прогнозов управляется администратором: при закрытых прогнозах страница
+  `/tournaments/{id}/predict` заблокирована, сохранение отклоняется и на сервере.
+  Перегенерация сетки сбрасывает прогнозы турнира и закрывает приём до повторного открытия.
 * После ввода результата админом «сломанные» прогнозы на будущие матчи сбрасываются
   каскадно (например, прогноз финала `1 vs 2` при реальном выходе `4 vs 2`), базовые очки сохраняются.
 * `/profile` — профиль, никнейм, прогресс-бар и цепочка наград со статусами
@@ -236,8 +324,8 @@ docker compose up --build -d
 * `/admin/tournaments` — создание турнира (название, даты, этапность, формат, число команд,
   очки за верный прогноз), `TwoStage` заложен в модели (UI помечен TODO).
   Панель турнира: заполнение командами с поиском, изменение посева кнопками ↑/↓,
-  генерация сетки, смена статусов `Planned → Ongoing → Finished`.
-  Перегенерация сетки запрещена в `Ongoing`/`Finished`.
+  генерация сетки, смена статусов `Planned → Ongoing → Finished`, кнопка «Открыть/Закрыть прогнозы».
+  Перегенерация сетки запрещена в `Ongoing`/`Finished`; она сбрасывает прогнозы и закрывает приём.
   Ввод счёта прямо внутри сетки (ввод результата + проведение победителя + начисление
   очков за верный прогноз + сброс сломанных прогнозов — в одной транзакции).
   Настройка очков за верный прогноз: на турнир, раунд и отдельный матч; расписание матчей.
@@ -261,13 +349,49 @@ docker compose up --build -d
 
 ---
 
+## Тестирование и покрытие
+
+Проект тестов: `tests/MakePredictions.Web.Tests` (xUnit, SQLite in-memory для интеграционных
+тестов, Moq для изоляции JS-зависимостей, заглушка `HttpMessageHandler` для HTTP-провайдера).
+
+```bash
+# все тесты (юнит, интеграционные с БД, сценарные переходы)
+dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj
+
+# запуск с отчётом покрытия coverlet (исключения — в coverage.runsettings)
+dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj \
+  --collect:"XPlat Code Coverage" --settings coverage.runsettings \
+  --results-directory ./coverage
+```
+
+Без локального .NET SDK те же команды можно выполнить в контейнере:
+
+```bash
+docker run --rm -v "$PWD":/src -v mp_nuget:/root/.nuget/packages -w /src \
+  mcr.microsoft.com/dotnet/sdk:9.0 \
+  dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj \
+  --collect:"XPlat Code Coverage" --settings coverage.runsettings --results-directory /src/coverage
+```
+
+Результат: **22 теста, 0 ошибок; покрытие строк ~94.8%** (исключены миграции,
+`Program`/`DbSeeder` — конфигурация и сидирование, а также сгенерированный Razor-код
+компонентов `Components`). Покрываются доменные сервисы, EF-модель, локализация,
+хранилище, HTTP-провайдер и сценарные переходы статусов турнира/сетки/прогнозов.
+
+---
+
 ## Структура проекта
 
 ```
 .
 ├── Dockerfile
 ├── docker-compose.yml
-├── readme.md
+├── README.md
+├── ISSUES.md                      # реестр дефектов и расхождений
+├── coverage.runsettings           # настройки coverlet (исключения из покрытия)
+├── docs/requirements.md           # спецификация требований и верификация
+├── docs/guide.md                  # руководство пользователя и администратора
+├── tests/MakePredictions.Web.Tests # xUnit: юнит, интеграционные, сценарные тесты
 └── src/MakePredictions.Web
     ├── Program.cs                 # DI, auth, middleware, endpoints, migrate+seed
     ├── Data/
@@ -302,7 +426,8 @@ docker compose up --build -d
 
 1. Главная открывается, язык определяется по браузеру, переключатель RU/EN работает.
 2. Вход `player/player123`: хедер показывает никнейм и баланс 140.
-3. Турнир Steel Cup 2026 → «Делать прогнозы»: выбрать победителей, подтвердить —
+3. Войти `admin/admin123` → `/admin/tournaments/1` → «Открыть прогнозы».
+   Затем игроком открыть Steel Cup 2026 → «Делать прогнозы»: выбрать победителей, подтвердить —
    баланс увеличился на 20 за каждый матч, прогнозы заблокированы (🔒).
 4. Войти `admin/admin123` → `/admin/tournaments/1` → «Начать» → вкладка «Сетка» →
    ввести счёт в матче 1-го раунда (например, андердог выигрывает).
