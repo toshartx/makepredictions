@@ -204,7 +204,7 @@ else
                                     var tt = _selected[i];
                                     <li class="seed-row">
                                         <span class="seed-number">@tt.Seed</span>
-                                        <TeamLogo LogoUrl="tt.Team.LogoUrl" Name="tt.Team.Name" Tag="tt.Team.Tag" SizeClass="team-logo-sm" />
+                                        <TeamLogo LogoUrl="@tt.Team.LogoUrl" Name="@tt.Team.Name" Tag="@tt.Team.Tag" SizeClass="team-logo-sm" />
                                         <span class="seed-team">
                                             <strong>@tt.Team.Name</strong>
                                             <small>@tt.Team.Tag</small>
@@ -268,7 +268,7 @@ else
                                 @foreach (var team in _available)
                                 {
                                     <div class="available-row">
-                                        <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-sm" />
+                                        <TeamLogo LogoUrl="@team.LogoUrl" Name="@team.Name" Tag="@team.Tag" SizeClass="team-logo-sm" />
                                         <span class="seed-team">
                                             <strong>@team.Name</strong>
                                             <small>@team.Tag</small>

@@ -55,7 +55,7 @@
             @foreach (var team in _items)
             {
                 <article class="admin-team-row">
-                    <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-md" />
+                    <TeamLogo LogoUrl="@team.LogoUrl" Name="@team.Name" Tag="@team.Tag" SizeClass="team-logo-md" />
                     <div class="admin-team-main">
                         <div class="admin-team-title">
                             <h3>@team.Name</h3>

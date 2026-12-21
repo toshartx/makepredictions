@@ -89,7 +89,7 @@
     {
         if (teamId is int id && Teams.TryGetValue(id, out var team))
         {
-            <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-xs" />
+            <TeamLogo LogoUrl="@team.LogoUrl" Name="@team.Name" Tag="@team.Tag" SizeClass="team-logo-xs" />
             <a class="match-team-name" href="/teams/@team.Id" target="_blank">@team.Name</a>
             <span class="match-team-tag">@team.Tag</span>
             @if (Seeds.TryGetValue(team.Id, out var seed))

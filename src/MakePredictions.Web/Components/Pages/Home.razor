@@ -168,7 +168,7 @@ else
             @foreach (var team in _teams)
             {
                 <a class="team-tile" href="/teams/@team.Id">
-                    <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-md" />
+                    <TeamLogo LogoUrl="@team.LogoUrl" Name="@team.Name" Tag="@team.Tag" SizeClass="team-logo-md" />
                     <span class="team-tile-info">
                         <strong>@team.Name</strong>
                         <span>@team.Tag</span>

@@ -387,7 +387,7 @@ else
                     class="pick-option @(isSelected ? "is-selected" : "") @(disabled ? "is-disabled" : "")"
                     disabled="@disabled"
                     @onclick="() => { if (canClick) Pick(match.Id, team.Id); }">
-                <TeamLogo LogoUrl="team.LogoUrl" Name="team.Name" Tag="team.Tag" SizeClass="team-logo-sm" />
+                <TeamLogo LogoUrl="@team.LogoUrl" Name="@team.Name" Tag="@team.Tag" SizeClass="team-logo-sm" />
                 <span class="pick-option-info">
                     <strong>@team.Name</strong>
                     <span>@team.Tag @if (_seeds.TryGetValue(team.Id, out var seed)) { <text>· #@seed</text> }</span>
