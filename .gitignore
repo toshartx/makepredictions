@@ -11,3 +11,9 @@ src/MakePredictions.Web/wwwroot/uploads/
 temp/
 secret_docs/
 wwwroot/
+__pycache__/
+# generated artifacts
+coverage/
+coveragereport/
+tests/**/coverage/
+.venv/

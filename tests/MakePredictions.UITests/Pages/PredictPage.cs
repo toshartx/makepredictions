@@ -55,20 +55,19 @@ public sealed class PredictPage(IPage page)
         var button = page.Locator(".confirm-bar button.btn-primary");
         await button.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
 
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (DateTime.UtcNow < deadline && !await button.IsEnabledAsync())
-            await page.WaitForTimeoutAsync(100);
-
-        if (!await button.IsEnabledAsync())
+        try
+        {
+            // Playwright сам ждёт, пока кнопка станет enabled и стабильной.
+            await button.ClickAsync(new() { Timeout = 10000 });
+        }
+        catch (TimeoutException)
         {
             var cards = await page.Locator(".predict-card, .match-card").CountAsync();
             var selectedOptions = await page.Locator(".pick-option.is-selected").CountAsync();
             var disabledOptions = await page.Locator(".pick-option.is-disabled, .pick-option.is-tbd").CountAsync();
-            throw new InvalidOperationException(
-                $"Кнопка «Подтвердить прогнозы» disabled. Карточек: {cards}, выбрано: {selectedOptions}, disabled/tbd: {disabledOptions}.");
+            throw new TimeoutException(
+                $"Кнопка «Подтвердить прогнозы» не стала доступной. Карточек: {cards}, выбрано: {selectedOptions}, disabled/tbd: {disabledOptions}.");
         }
-
-        await button.ClickAsync(new() { Timeout = 10000 });
         await page.WaitForSelectorAsync(".alert-success, .predict-card.is-locked",
             new() { Timeout = 10000 });
     }

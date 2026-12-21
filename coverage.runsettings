@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Exclude>
+            [MakePredictions.Web]MakePredictions.Web.Data.Migrations.*,
+            [MakePredictions.Web]MakePredictions.Web.Components.*,
+            [MakePredictions.Web]Program*,
+            [MakePredictions.Web]MakePredictions.Web.Data.DbSeeder*,
+            [MakePredictions.Web]MakePredictions.Web.Data.Enums*,
+            [MakePredictions.Web]MakePredictions.Web.Data.PointKeys*
+          </Exclude>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

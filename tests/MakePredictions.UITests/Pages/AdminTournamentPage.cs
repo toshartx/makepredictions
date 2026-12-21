@@ -14,7 +14,10 @@ public sealed class AdminTournamentPage(IPage page)
 
     public async Task OpenPredictionsIfPossibleAsync()
     {
-        if (await OpenPredictionsButton.IsVisibleAsync())
-            await OpenPredictionsButton.ClickAsync();
+        if (await OpenPredictionsButton.CountAsync() > 0 && await OpenPredictionsButton.First.IsVisibleAsync())
+        {
+            await OpenPredictionsButton.First.ClickAsync();
+            await ClosePredictionsButton.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+        }
     }
 }
