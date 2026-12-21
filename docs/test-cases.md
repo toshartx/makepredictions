@@ -41,38 +41,65 @@
 
 | ID | Статус | Фактический результат | Артефакт | Дефект |
 |---|---|---|---|---|
-| TC-01 | Passed | 302 → `/`, cookie `mp.auth` есть | `screens/tc01.png` | — |
-| TC-02 | Passed | 302 → `/register?error=...` | `screens/tc02.png` | — |
-| TC-03 | Passed | Хедер: `player`, 140 | `screens/tc03.png` | — |
-| TC-04 | Passed | `/login?error=invalid` | `screens/tc04.png` | — |
-| TC-05 | Passed | 302 `/login` | `screens/tc05.png` | — |
-| TC-06 | Passed | 302 `/access-denied` | `screens/tc06.png` | — |
-| TC-07 | Passed | Ошибка, роль не снята | `screens/tc07.png` | — |
-| TC-08 | Passed | Команда создана | `screens/tc08.png` | — |
-| TC-09 | Passed | `validation.uniqueTag` | `screens/tc09.png` | — |
-| TC-10 | Passed | `validation.tag` | `screens/tc10.png` | — |
-| TC-11 | Passed | 2 команды на стр. 2 | `screens/tc11.png` | — |
-| TC-12 | Passed | Турнир Planned | `screens/tc12.png` | — |
-| TC-13 | Passed | `validation.dateRange` | `screens/tc13.png` | — |
-| TC-14 | Passed | Посев изменён | `screens/tc14.png` | — |
-| TC-15 | Passed | `error.bracketLocked` | `screens/tc15.png` | — |
-| TC-16 | Passed | 7 матчей | `screens/tc16.png` | — |
-| TC-17 | Passed | Верхняя+нижняя+гранд-финал | `screens/tc17.png` | — |
-| TC-18 | Passed | Ошибка, сетка не изменена | `screens/tc18.png` | — |
-| TC-19 | Failed | Прогнозы удалены, но базовые очки остались; при повторном подтверждении начисляются снова | `screens/tc19.png` | ISSUE-001 |
-| TC-20 | Passed | Отказ | `screens/tc20.png` | — |
-| TC-21 | Failed | Базовые очки начислены, но после перегенерации и повторного подтверждения — повторно | `screens/tc21.png` | ISSUE-001 |
-| TC-22 | Passed | Баланс не изменился | `screens/tc22.png` | — |
-| TC-23 | Passed | Сброс сломанного прогноза, очки за верный | `screens/tc23.png` | — |
-| TC-24 | Passed | +10 один раз | `screens/tc24.png` | — |
-| TC-25 | Passed | +10 один раз, второй — AlreadyAwarded | `screens/tc25.png` | — |
-| TC-26 | Passed | Первый Requested, второй отказ | `screens/tc26.png` | — |
-| TC-27 | Passed | Issued, IssuedAt | `screens/tc27.png` | — |
-| TC-28 | Passed | `Content-Language: en`, health 200 | `screens/tc28.png` | — |
-| TC-29 | Passed | Начислено 40 | `screens/tc29.png` | — |
-| TC-30 | Passed | `validation.embedUrl` | `screens/tc30.png` | — |
-| TC-31 | Passed | 401 | `screens/tc31.png` | — |
-| TC-32 | Passed | Все три ветки обработаны | `screens/tc32.png` (вывод теста) | — |
+| TC-01 | Passed | 302 → `/`, cookie `mp.auth` есть | AuthTeamAdminTests.Auth_* | — |
+| TC-02 | Passed | 302 → `/register?error=...` | AuthTeamAdminTests.Auth_Register_Validation | — |
+| TC-03 | Passed | Хедер: `player`, 140 | UI AuthTests.Login_Player + curl | — |
+| TC-04 | Passed | `/login?error=invalid` | UI AuthTests.Login_InvalidPassword | — |
+| TC-05 | Passed | 302 `/login` | docs/security.md + UI AuthTests | — |
+| TC-06 | Passed | 302 `/access-denied` | docs/security.md + UI AuthTests | — |
+| TC-07 | Passed | Ошибка, роль не снята | AuthTeamAdminTests.Admin_Stats_* | — |
+| TC-08 | Passed | Команда создана | AuthTeamAdminTests.Teams_Crud_* | — |
+| TC-09 | Passed | `validation.uniqueTag` | AuthTeamAdminTests.Teams_Crud_* | — |
+| TC-10 | Passed | `validation.tag` | AuthTeamAdminTests.Teams_Crud_* | — |
+| TC-11 | Passed | 2 команды на стр. 2 | AuthTeamAdminTests.Teams_Crud_* | — |
+| TC-12 | Passed | Турнир Planned | TournamentPointsStreamTests.Tournament_Crud_* | — |
+| TC-13 | Passed | `validation.dateRange` | TournamentPointsStreamTests.Tournament_Crud_* | — |
+| TC-14 | Passed | Посев изменён | TournamentPointsStreamTests.Tournament_Crud_* | — |
+| TC-15 | Passed | `error.bracketLocked` | TournamentPointsStreamTests.Tournament_Crud_* | — |
+| TC-16 | Passed | 7 матчей | PredictionsBracketTests.Bracket_Generation_* | — |
+| TC-17 | Passed | Верхняя+нижняя+гранд-финал | PredictionsBracketTests.Bracket_Generation_* | — |
+| TC-18 | Passed | Ошибка, сетка не изменена | PredictionsBracketTests.Bracket_Generation_* | — |
+| TC-19 | Failed | Прогнозы удалены, но базовые очки остались; при повторном подтверждении начисляются снова | PredictionsBracketTests.Predictions_Validation_* | ISSUE-001 |
+| TC-20 | Passed | Отказ | PredictionsBracketTests.Predictions_Validation_* | — |
+| TC-21 | Failed | Базовые очки начислены, но после перегенерации и повторного подтверждения — повторно | PredictionsBracketTests.SingleElimination_* + UI PredictionTests | ISSUE-001 |
+| TC-22 | Passed | Баланс не изменился | PredictionsBracketTests.Predictions_Validation_* | — |
+| TC-23 | Passed | Сброс сломанного прогноза, очки за верный | PredictionsBracketTests.SingleElimination_* / DoubleElimination_* | — |
+| TC-24 | Passed | +10 один раз | TournamentPointsStreamTests.Points_* | — |
+| TC-25 | Passed | +10 один раз, второй — AlreadyAwarded | TournamentPointsStreamTests.Stream_* | — |
+| TC-26 | Passed | Первый Requested, второй отказ | RewardsTests.Reward_Chain_* | — |
+| TC-27 | Passed | Issued, IssuedAt | RewardsTests.Reward_Chain_* + UI RewardTests | — |
+| TC-28 | Passed | `Content-Language: en`, health 200 | AuthTeamAdminTests.Localization_* + docs/security.md | — |
+| TC-29 | Passed | Начислено 40 | PredictionsBracketTests.Bracket_Generation_* (EffectivePoints) | — |
+| TC-30 | Passed | `validation.embedUrl` | TournamentPointsStreamTests.Stream_* | — |
+| TC-31 | Passed | 401 | docs/security.md + Postman collection | — |
+| TC-32 | Passed | Все три ветки обработаны | AuthTeamAdminTests.HttpExternalAuthProvider_* | — |
+
+### Артефакты выполнения
+- Автотесты: вывод `dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj` (22/22 Passed, покрытие строк 95.08%).
+- UI-тесты: `tests/MakePredictions.UITests` (Playwright + NUnit, Page Object, 6/6 Passed). Каждый тест создаёт уникального пользователя через `/register`, использует явные ожидания и не зависит от порядка запуска; при падении сохраняется скриншот.
+- API: `tests/api/MP.postman_collection.json`, прогон Newman — 28 запросов / 72 проверки, 0 ошибок; отчёт `tests/api/newman-report.html`; описание — `tests/api/postman.md`.
+- Безопасность: `docs/security.md`.
+- UI-снимки: `docs/screens/` (Playwright, Chromium 1440×900, мобильный viewport 390×844).
+
+### Скриншоты выполнения
+Скриншоты сняты с работающего Docker-стенда (`http://localhost:8080`, PostgreSQL, .NET 10); файлы лежат в `docs/screens/`.
+
+| Тест-кейсы | Файлы | Что подтверждает |
+|---|---|---|
+| TC-01, TC-03, TC-04 | `screens/09-login.png`, `screens/10-register.png`, `screens/11-login-invalid.png`, `screens/12-home-player.png` | Формы входа/регистрации, ошибка неверного пароля, хедер игрока |
+| TC-05, TC-06 | `screens/16-access-denied.png` | Доступ игрока к `/admin` закрыт (`/access-denied`); редирект без cookie подтверждён `docs/security.md` и Postman |
+| TC-08…TC-11 | `screens/22-admin-teams.png`, `screens/03-teams.png` | CRUD команд в админке, публичный список команд |
+| TC-12…TC-15 | `screens/23-admin-tournaments.png`, `screens/20-admin-tournament-panel.png` | Список турниров, панель турнира с посевом/сеткой/кнопками прогнозов |
+| TC-16…TC-18, TC-23 | `screens/05-tournament-single.png`, `screens/06-tournament-double.png` | Сетки Single/Double Elimination на публичных страницах |
+| TC-19…TC-22, TC-29 | `screens/15-predict.png`, `screens/13-profile.png` | Страница прогнозов и профиль после подтверждения |
+| TC-24, TC-29 | `screens/14-points.png` | Баланс и история транзакций |
+| TC-25, TC-30 | `screens/07-streams.png`, `screens/08-stream-detail.png` | Список трансляций и страница просмотра |
+| TC-26, TC-27 | `screens/13-profile.png`, `screens/25-admin-rewards.png`, `screens/26-admin-reward-requests.png` | Цепочка наград, запросы игрока и админская обработка |
+| TC-28 | `screens/01-home-ru.png`, `screens/02-home-en.png` | Локализация RU/EN и переключатель языка |
+| NFR-06 (UI/адаптивность) | `screens/30-home-mobile.png`, `screens/01-home-ru.png`, `screens/21-admin-dashboard.png`, `screens/24-admin-point-settings.png`, `screens/27-admin-streams.png`, `screens/28-admin-users.png`, `screens/29-admin-transactions.png` | Адаптивность и ключевые разделы админки |
+| TC-31 | `tests/api/newman-report.html` | API-прогон Postman/Newman (28 запросов, 72 проверки, 0 ошибок) |
+
+Видео не записывалось (допустимы скриншоты и/или видео); динамика подтверждения прогноза и запроса награды дополнительно покрыта UI-тестами Playwright.
 
 ### Метрики по итогам
 - Выполнено: 32/32 = **100%**.

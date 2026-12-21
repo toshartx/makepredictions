@@ -1,10 +1,10 @@
-# Make Predictions — танковые турниры, прогнозы, очки и награды
+# Make Predictions — турниры, прогнозы, очки и награды
 
-Полноценное full-stack веб-приложение для прогнозов на киберспортивные турниры по танкам:
+Полноценное full-stack веб-приложение для прогнозов на киберспортивные турниры:
 сетки Single/Double Elimination, прогнозы победителей матчей, очки за активность,
 цепочка наград, трансляции с embed-плеером, админ-панель и локализация **RU / EN**.
 
-**Стек:** ASP.NET Core 9 (Blazor Web App, Interactive Server + minimal API), EF Core 9,
+**Стек:** ASP.NET Core 10 (Blazor Web App, Interactive Server + minimal API), EF Core 10,
 SQLite (разработка) / PostgreSQL (продакшен), Docker Compose, тёмная адаптивная тема.
 
 **Целевые пользователи:**
@@ -22,7 +22,7 @@ flowchart TB
         UI["Blazor Web App<br/>Interactive Server (RU/EN)"]
     end
 
-    subgraph App["ASP.NET Core 9 — MakePredictions.Web"]
+    subgraph App["ASP.NET Core 10 — MakePredictions.Web"]
         Pages["Components/Pages + Shared<br/>публичные, игровые и админ-страницы"]
         Endpoints["Minimal API и form endpoints<br/>/auth/*, /culture/set, /api/*"]
         Services["Доменные сервисы<br/>Auth, Team, Tournament, Bracket,<br/>Prediction, Points, Reward, Stream, Admin"]
@@ -86,7 +86,7 @@ scoped и получают собственный transient `AppDbContext`, чт
 
 ### Точки интеграции
 
-- **База данных:** EF Core 9; SQLite (dev) / PostgreSQL 16 (prod/Docker), миграции в `Data/Migrations`, автоматическое применение при старте (`Database:AutoMigrate`).
+- **База данных:** EF Core 10; SQLite (dev) / PostgreSQL 16 (prod/Docker), миграции в `Data/Migrations`, автоматическое применение при старте (`Database:AutoMigrate`).
 - **Файловая система:** загрузка логотипов команд и изображений наград через `IFileStorage` в `Storage:UploadsPath` (в Docker — volume `/data/uploads`), публичная раздача `/uploads/...`.
 - **Внешние сервисы:** `IExternalAuthProvider` (абстракция внешней аутентификации; dev-заглушка, HTTP-реализация тестируется), внешние embed-URL трансляций (YouTube и др.).
 - **HTTP-клиенты:** `HttpClient`/`IHttpClientFactory` для внешнего auth-провайдера (покрывается тестами с заглушкой `HttpMessageHandler`).
@@ -161,7 +161,7 @@ dotnet publish src/MakePredictions.Web/MakePredictions.Web.csproj -c Release -o 
 Установка инструмента (версия должна совпадать с major-версией EF Core):
 
 ```bash
-dotnet tool install --global dotnet-ef --version 9.0.0
+dotnet tool install --global dotnet-ef --version 10.0.0
 export PATH="$PATH:$HOME/.dotnet/tools"
 ```
 
@@ -188,8 +188,8 @@ dotnet ef database update
 Через Docker SDK-контейнер (если .NET SDK не установлен на хосте):
 
 ```bash
-docker run --rm -v "$PWD":/src -w /src/src/MakePredictions.Web mcr.microsoft.com/dotnet/sdk:9.0 \
-  bash -c 'dotnet tool install --tool-path /tools dotnet-ef --version 9.0.0 && \
+docker run --rm -v "$PWD":/src -w /src/src/MakePredictions.Web mcr.microsoft.com/dotnet/sdk:10.0 \
+  bash -c 'dotnet tool install --tool-path /tools dotnet-ef --version 10.0.0 && \
            PATH=$PATH:/tools dotnet-ef database update'
 ```
 
@@ -277,8 +277,8 @@ dotnet run
 # открыть http://localhost:5080
 ```
 
-Если `dotnet-sdk-9.0` отсутствует в вашем зеркале, установите `dotnet-sdk`
-(подойдёт SDK 9 или новее с установленным target pack `net9.0`).
+Если `dotnet-sdk-10.0` отсутствует в вашем зеркале, установите `dotnet-sdk`
+(нужен SDK 10 с target pack `net10.0`).
 
 Запуск через Docker Compose на Arch Linux — аналогично разделу выше:
 
@@ -358,25 +358,33 @@ docker compose up --build -d
 # все тесты (юнит, интеграционные с БД, сценарные переходы)
 dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj
 
-# запуск с отчётом покрытия coverlet (исключения — в coverage.runsettings)
+# запуск с отчётом покрытия coverlet (настройки исключений подхватываются автоматически)
 dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj \
-  --collect:"XPlat Code Coverage" --settings coverage.runsettings \
-  --results-directory ./coverage
+  --collect:"XPlat Code Coverage" --results-directory ./coverage
 ```
 
 Без локального .NET SDK те же команды можно выполнить в контейнере:
 
 ```bash
 docker run --rm -v "$PWD":/src -v mp_nuget:/root/.nuget/packages -w /src \
-  mcr.microsoft.com/dotnet/sdk:9.0 \
+  mcr.microsoft.com/dotnet/sdk:10.0 \
   dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj \
-  --collect:"XPlat Code Coverage" --settings coverage.runsettings --results-directory /src/coverage
+  --collect:"XPlat Code Coverage" --results-directory /src/coverage
 ```
 
-Результат: **22 теста, 0 ошибок; покрытие строк ~94.8%** (исключены миграции,
-`Program`/`DbSeeder` — конфигурация и сидирование, а также сгенерированный Razor-код
-компонентов `Components`). Покрываются доменные сервисы, EF-модель, локализация,
-хранилище, HTTP-провайдер и сценарные переходы статусов турнира/сетки/прогнозов.
+Результат: **22 теста, 0 ошибок; покрытие строк 95.08%** (исключены миграции,
+`Program`/`DbSeeder` — конфигурация и сидирование, сгенерированный Razor-код
+компонентов `Components`, а также перечисления и ключи `Enums`/`PointKeys`).
+Покрываются доменные сервисы, EF-модель, локализация, хранилище, HTTP-провайдер
+и сценарные переходы статусов турнира/сетки/прогнозов. Файл исключений —
+`coverage.runsettings`; он автоматически подключается к тестовому проекту через
+`RunSettingsFilePath`, поэтому учитывается и без флага `--settings`.
+Дополнительные материалы ЛР 3–5: `docs/test-plan.md`, `docs/checklist.md`,
+`docs/test-cases.md`, `docs/ui-checklist.md`, `docs/security.md`,
+`docs/load-plan.md`, `docs/load-results.md`, `docs/linter.md`, `docs/traceability.md`,
+`docs/screens/` (скриншоты), `tests/MakePredictions.UITests` (6 UI-тестов Playwright,
+0 ошибок), `tests/api` (Postman-коллекция, 28 запросов / 72 проверки, 0 ошибок;
+отчёт `tests/api/newman-report.html`), `tests/load` (Locust, 5 прогонов, 0 ошибок).
 
 ---
 
@@ -388,10 +396,14 @@ docker run --rm -v "$PWD":/src -v mp_nuget:/root/.nuget/packages -w /src \
 ├── docker-compose.yml
 ├── README.md
 ├── ISSUES.md                      # реестр дефектов и расхождений
-├── coverage.runsettings           # настройки coverlet (исключения из покрытия)
+├── coverage.runsettings           # настройки coverlet, подключаются через RunSettingsFilePath
 ├── docs/requirements.md           # спецификация требований и верификация
 ├── docs/guide.md                  # руководство пользователя и администратора
+├── docs/screens/                  # скриншоты UI (ЛР 3–4)
 ├── tests/MakePredictions.Web.Tests # xUnit: юнит, интеграционные, сценарные тесты
+├── tests/MakePredictions.UITests  # Playwright + NUnit, Page Object
+├── tests/api                      # Postman-коллекция и отчёт Newman
+├── tests/load                     # Locust-сценарий, результаты и график
 └── src/MakePredictions.Web
     ├── Program.cs                 # DI, auth, middleware, endpoints, migrate+seed
     ├── Data/

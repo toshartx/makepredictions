@@ -82,9 +82,9 @@ docker compose up --build -d
 ```bash
 dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj
 dotnet test tests/MakePredictions.Web.Tests/MakePredictions.Web.Tests.csproj \
-  --collect:"XPlat Code Coverage" --settings coverage.runsettings
+  --collect:"XPlat Code Coverage"
 ```
 
 22 теста покрывают сервисы, работу с БД (SQLite in-memory), сценарии переходов статусов
 турнира/сетки/прогнозов, награды, трансляции, локализацию, загрузку файлов и HTTP-провайдер.
-Покрытие строк — около 94.8% (без миграций, конфигурации/сидирования и Razor-компонентов).
+Покрытие строк — 95.08% (без миграций, конфигурации/сидирования, Razor-компонентов, `Enums` и `PointKeys`).
